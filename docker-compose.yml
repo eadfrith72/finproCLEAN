@@ -1,0 +1,70 @@
+networks:
+  finpro-network:
+    driver: bridge
+
+volumes:
+  finpro-db-data:
+
+services:
+  finpro-db:
+    image: postgres:15-alpine
+    container_name: finpro-database
+    networks:
+      - finpro-network
+    environment:
+      POSTGRES_DB: finpro_modern
+      POSTGRES_USER: finpro
+      POSTGRES_PASSWORD: finpro_dev
+    ports:
+      - "5433:5432"  # Use 5433 to avoid conflicts
+    volumes:
+      - finpro-db-data:/var/lib/postgresql/data
+      - ./database/init_enhanced.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finpro -d finpro_modern"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  finpro-api:
+    image: python:3.11-slim
+    container_name: finpro-backend
+    networks:
+      - finpro-network
+    environment:
+      DATABASE_URL: postgresql://finpro:finpro_dev@finpro-db:5432/finpro_modern
+    ports:
+      - "8002:8000"  # Use 8002 to avoid conflicts
+    volumes:
+      - ./backend:/app
+    working_dir: /app
+    depends_on:
+      finpro-db:
+        condition: service_healthy
+    command: >
+      sh -c "
+        apt-get update && apt-get install -y gcc libpq-dev &&
+        pip install -r requirements.txt &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      "
+
+  finpro-web:
+    image: node:20-alpine
+    container_name: finpro-frontend
+    networks:
+      - finpro-network
+    environment:
+      VITE_API_URL: http://localhost:8002
+    ports:
+      - "3002:3000"  # Use 3002 to avoid conflicts
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules  # Anonymous volume for node_modules
+    working_dir: /app
+    depends_on:
+      - finpro-api
+    command: >
+      sh -c "
+        npm install &&
+        npm run dev -- --host 0.0.0.0 --port 3000
+      "
