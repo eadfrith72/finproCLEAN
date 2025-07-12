@@ -11,6 +11,7 @@ from app.api.retirement import router as retirement_router
 from app.api.staff import router as staff_router
 from app.api.firm_settings import router as firm_settings_router
 from app.api.risk_assessment import router as risk_assessment_router
+from app.api.tax import router as tax_router
 
 # Import middleware
 from app.middleware.auth import (
@@ -53,8 +54,8 @@ app = FastAPI(
 # Add security headers middleware (first)
 app.add_middleware(SecurityHeadersMiddleware)
 
-# Add rate limiting middleware
-app.add_middleware(RateLimitMiddleware, requests_per_minute=100)
+# Add rate limiting middleware (increased for development)
+app.add_middleware(RateLimitMiddleware, requests_per_minute=300)
 
 # Add firm context middleware (critical for multi-tenancy)
 app.add_middleware(FirmContextMiddleware)
@@ -80,6 +81,7 @@ app.include_router(retirement_router, prefix="/api/retirement", tags=["retiremen
 app.include_router(staff_router, prefix="/api/staff", tags=["staff"])
 app.include_router(firm_settings_router, prefix="/api/firm", tags=["firm-settings"])
 app.include_router(risk_assessment_router, prefix="/api/risk", tags=["risk-assessment"])
+app.include_router(tax_router, prefix="/api/tax", tags=["tax"])
 
 
 @app.get("/")
@@ -96,6 +98,8 @@ async def health_check():
 async def general_exception_handler(request: Request, exc: Exception):
     # Log the error details
     print(f"ERROR: {type(exc).__name__}: {str(exc)}")
+    print(f"Request path: {request.url.path}")
+    print(f"Request method: {request.method}")
     print(f"Traceback: {traceback.format_exc()}")
     
     return JSONResponse(
@@ -103,6 +107,7 @@ async def general_exception_handler(request: Request, exc: Exception):
         content={
             "detail": "Internal server error",
             "request_id": request.headers.get("X-Request-ID"),
-            "error": str(exc)  # Include error in development
+            "error": str(exc),  # Include error in development
+            "type": type(exc).__name__
         }
     )

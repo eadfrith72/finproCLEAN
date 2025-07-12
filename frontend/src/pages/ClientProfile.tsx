@@ -17,11 +17,11 @@ const TabNavigation = ({ activeTab, setActiveTab }: TabProps) => {
   const tabs = [
     { id: 'personal', label: 'Overview', icon: '📋', description: 'Client details' },
     { id: 'family', label: 'Family', icon: '👥', description: 'Members & dependents' },
-    { id: 'income', label: 'Income', icon: '💰', description: 'Revenue streams' },
-    { id: 'expenses', label: 'Expenses', icon: '💳', description: 'Spending & costs' },
-    { id: 'kiwisaver', label: 'KiwiSaver', icon: '🇳🇿', description: 'Retirement savings' },
+    { id: 'income', label: 'Income', icon: '📈', description: 'Revenue streams' },
+    { id: 'expenses', label: 'Expenses', icon: '📊', description: 'Spending & costs' },
+    { id: 'kiwisaver', label: 'KiwiSaver', icon: '🥝', description: 'Retirement savings' },
     { id: 'goals', label: 'Goals', icon: '🎯', description: 'Financial targets' },
-    { id: 'retirement', label: 'Planning', icon: '🏖️', description: 'Retirement strategy' }
+    { id: 'retirement', label: 'Planning', icon: '📊', description: 'Retirement strategy' }
   ];
 
   return (
@@ -51,7 +51,7 @@ const TabNavigation = ({ activeTab, setActiveTab }: TabProps) => {
               fontWeight: '600',
               color: activeTab === tab.id ? 'white' : '#64748b',
               background: activeTab === tab.id 
-                ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
+                ? '#4f46e5'
                 : 'transparent',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -520,7 +520,7 @@ export default function ClientProfile() {
                 gap: '8px'
               }}
             >
-              🇳🇿 KiwiSaver Planner
+              🥝 KiwiSaver Planner
             </Link>
             <Link
               to={`/clients/${clientId}/retirement`}

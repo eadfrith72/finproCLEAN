@@ -40,6 +40,51 @@ from .risk_assessment import (
     QuestionTypeEnum,
     RiskFactorEnum
 )
+from .tax import (
+    PersonalTaxRate,
+    CorporateTaxRate,
+    TaxScenario
+)
+from .tax_settings import (
+    FirmTaxSettings,
+    InvestmentTaxRegime
+)
+from .fees import (
+    FeeStructure,
+    CommissionRate,
+    PortfolioAdministration,
+    HourlyRate,
+    FeeTypeEnum
+)
+from .investments import (
+    AssetClass,
+    ApprovedInvestment,
+    ModelPortfolio,
+    InvestmentRestriction,
+    AssetTypeEnum
+)
+from .education import (
+    EducationCost,
+    EducationPlan
+)
+from .insurance import (
+    InsuranceAssumption,
+    InsuranceProvider,
+    InsuranceNeed,
+    InsuranceTypeEnum
+)
+from .property import (
+    Property,
+    PropertyDefault,
+    PropertyTypeEnum,
+    PropertyOwnerEnum
+)
+from .government_benefits import (
+    NZSuperannuation,
+    GovernmentBenefit,
+    AccommodationSupplement,
+    WorkingForFamilies
+)
 
 __all__ = [
     "BaseModel",
@@ -75,6 +120,37 @@ __all__ = [
     "ClientRiskAssessment",
     "RiskAssessmentResponse",
     "RiskProfileMapping",
+    # Tax models
+    "PersonalTaxRate",
+    "CorporateTaxRate",
+    "TaxScenario",
+    "FirmTaxSettings",
+    "InvestmentTaxRegime",
+    # Fee models
+    "FeeStructure",
+    "CommissionRate",
+    "PortfolioAdministration",
+    "HourlyRate",
+    # Investment models
+    "AssetClass",
+    "ApprovedInvestment",
+    "ModelPortfolio",
+    "InvestmentRestriction",
+    # Education models
+    "EducationCost",
+    "EducationPlan",
+    # Insurance models
+    "InsuranceAssumption",
+    "InsuranceProvider",
+    "InsuranceNeed",
+    # Property models
+    "Property",
+    "PropertyDefault",
+    # Government benefit models
+    "NZSuperannuation",
+    "GovernmentBenefit",
+    "AccommodationSupplement",
+    "WorkingForFamilies",
     # Enums
     "FrequencyEnum",
     "IncomeTypeEnum", 
@@ -82,5 +158,10 @@ __all__ = [
     "RiskProfileEnum",
     "EmploymentStatusEnum",
     "QuestionTypeEnum",
-    "RiskFactorEnum"
+    "RiskFactorEnum",
+    "FeeTypeEnum",
+    "AssetTypeEnum",
+    "InsuranceTypeEnum",
+    "PropertyTypeEnum",
+    "PropertyOwnerEnum"
 ]

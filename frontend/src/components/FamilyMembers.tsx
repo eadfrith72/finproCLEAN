@@ -12,6 +12,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   const [formData, setFormData] = useState({
     first_name: '',
@@ -38,7 +39,9 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
     mutationFn: (data: any) => clientApi.createFamilyMember(clientId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['clients', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['clients', clientId, 'family-members'] });
       setIsAdding(false);
+      setIsSubmitting(false);
       resetForm();
     },
     onError: (error: any) => {
@@ -46,6 +49,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
       console.error('Error details:', error.response?.data);
       const errorMessage = error.response?.data?.detail || 'Unknown error occurred';
       alert(`Error creating family member: ${errorMessage}`);
+      setIsSubmitting(false);
     }
   });
 
@@ -54,13 +58,17 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
       clientApi.updateFamilyMember(clientId, memberId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['clients', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['clients', clientId, 'family-members'] });
       setEditingId(null);
+      setIsAdding(false);
+      setIsSubmitting(false);
       resetForm();
     },
     onError: (error: any) => {
       console.error('Error updating family member:', error);
       const errorMessage = error.response?.data?.detail || 'Unknown error occurred';
       alert(`Error updating family member: ${errorMessage}`);
+      setIsSubmitting(false);
     }
   });
 
@@ -97,15 +105,21 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
+    if (isSubmitting) {
+      return;
+    }
+    
+    setIsSubmitting(true);
+    
     if (editingId) {
       updateMutation.mutate({ memberId: editingId, data: formData });
     } else {
       // Add addresses field required by the schema
-    const submitData = {
-      ...formData,
-      addresses: []
-    };
-    createMutation.mutate(submitData);
+      const submitData = {
+        ...formData,
+        addresses: []
+      };
+      createMutation.mutate(submitData);
     }
   };
 
@@ -239,7 +253,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                   marginRight: '12px',
                   fontSize: '20px'
                 }}>
-                  {member.is_dependent ? '👶' : member.gender === 'Female' ? '👩' : '👨'}
+                  👤
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ 
@@ -288,7 +302,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                     fontSize: '14px',
                     color: '#6b7280'
                   }}>
-                    <span style={{ marginRight: '8px' }}>🎂</span>
+                    <span style={{ marginRight: '8px' }}>📅</span>
                     Age {calculateAge(member.date_of_birth)}
                   </div>
                 )}
@@ -314,7 +328,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                     fontSize: '14px',
                     color: '#6b7280'
                   }}>
-                    <span style={{ marginRight: '8px' }}>🇳🇿</span>
+                    <span style={{ marginRight: '8px' }}>🥝</span>
                     KiwiSaver ({member.kiwisaver_contribution_rate}%)
                   </div>
                 )}
@@ -486,7 +500,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
                     {[
                       { value: 'partner', label: 'Partner/Spouse', icon: '💑' },
-                      { value: 'child', label: 'Child', icon: '👶' },
+                      { value: 'child', label: 'Child', icon: '👤' },
                       { value: 'parent', label: 'Parent', icon: '👨‍👩‍👧‍👦' },
                       { value: 'sibling', label: 'Sibling', icon: '👫' },
                       { value: 'other', label: 'Other', icon: '👤' }
@@ -545,7 +559,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                   type="date"
                   value={formData.date_of_birth}
                   onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
-                  icon="🎂"
+                  icon="📅"
                   helpText="Used to calculate age and retirement planning"
                 />
               </div>
@@ -569,7 +583,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                 alignItems: 'center',
                 gap: '8px'
               }}>
-                👶 Dependency Status
+                👤 Dependency Status
               </h4>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -745,7 +759,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                         name="occupation"
                         value={formData.occupation}
                         onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
-                        icon="🎯"
+                        icon="📊"
                         placeholder="e.g. Software Engineer"
                       />
 
@@ -821,7 +835,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                         />
                         <div>
                           <span style={{ fontSize: '15px', fontWeight: '600', color: '#1f2937' }}>
-                            🇳🇿 KiwiSaver Member
+                            🥝 KiwiSaver Member
                           </span>
                           <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '2px' }}>
                             NZ retirement savings scheme
@@ -923,6 +937,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                 onClick={() => {
                   setIsAdding(false);
                   setEditingId(null);
+                  setIsSubmitting(false);
                   resetForm();
                 }}
                 style={{
@@ -949,6 +964,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
               </button>
               <button
                 type="submit"
+                disabled={isSubmitting || createMutation.isPending || updateMutation.isPending}
                 style={{
                   padding: '16px 32px',
                   fontSize: '16px',
@@ -959,29 +975,38 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                     : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   border: 'none',
                   borderRadius: '12px',
-                  cursor: 'pointer',
+                  cursor: (isSubmitting || createMutation.isPending || updateMutation.isPending) ? 'not-allowed' : 'pointer',
                   transition: 'all 0.3s ease',
                   boxShadow: editingId
                     ? '0 4px 16px rgba(245, 158, 11, 0.3)'
                     : '0 4px 16px rgba(16, 185, 129, 0.3)',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px'
+                  gap: '8px',
+                  opacity: (isSubmitting || createMutation.isPending || updateMutation.isPending) ? 0.7 : 1
                 }}
                 onMouseEnter={(e) => {
+                  if (!isSubmitting && !createMutation.isPending && !updateMutation.isPending) {
                   e.currentTarget.style.transform = 'translateY(-2px)';
                   e.currentTarget.style.boxShadow = editingId
                     ? '0 8px 24px rgba(245, 158, 11, 0.4)'
                     : '0 8px 24px rgba(16, 185, 129, 0.4)';
+                  }
                 }}
                 onMouseLeave={(e) => {
+                  if (!isSubmitting && !createMutation.isPending && !updateMutation.isPending) {
                   e.currentTarget.style.transform = 'translateY(0)';
                   e.currentTarget.style.boxShadow = editingId
                     ? '0 4px 16px rgba(245, 158, 11, 0.3)'
                     : '0 4px 16px rgba(16, 185, 129, 0.3)';
+                  }
                 }}
               >
-                {editingId ? '✏️ Update' : '✨ Add'} Family Member
+                {isSubmitting || createMutation.isPending || updateMutation.isPending ? (
+                  <>⏳ Saving...</>
+                ) : (
+                  <>{editingId ? 'Update' : 'Add'} Family Member</>
+                )}
               </button>
             </div>
           </form>

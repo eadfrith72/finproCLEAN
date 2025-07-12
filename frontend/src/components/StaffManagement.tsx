@@ -205,7 +205,7 @@ const StaffManagement: React.FC = () => {
           onClick={() => setShowInviteModal(true)}
           style={{
             padding: '12px 24px',
-            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            background: '#4f46e5',
             color: 'white',
             border: 'none',
             borderRadius: '8px',
@@ -323,7 +323,7 @@ const StaffManagement: React.FC = () => {
                       width: '48px',
                       height: '48px',
                       borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                      background: '#4f46e5',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -769,7 +769,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({ onClose, onInviteSe
                   disabled={isSubmitting}
                   style={{
                     padding: '12px 24px',
-                    background: isSubmitting ? '#6b7280' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    background: isSubmitting ? '#6b7280' : '#4f46e5',
                     color: 'white',
                     border: 'none',
                     borderRadius: '8px',

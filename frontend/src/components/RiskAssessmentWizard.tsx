@@ -232,7 +232,7 @@ export default function RiskAssessmentWizard() {
       case 'risk_capacity': return '🛡️';
       case 'time_horizon': return '⏰';
       case 'knowledge': return '🧠';
-      case 'goals': return '🎯';
+      case 'goals': return '📊';
       case 'circumstances': return '📈';
       default: return '📄';
     }
@@ -538,7 +538,7 @@ export default function RiskAssessmentWizard() {
           marginBottom: '24px'
         }}>
           <h3 style={{ fontSize: '18px', fontWeight: '600', marginBottom: '16px', color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            🎯 Risk Profile
+            📊 Risk Profile
           </h3>
           <div className="text-center space-y-4">
             <div className="text-4xl font-bold text-blue-600">

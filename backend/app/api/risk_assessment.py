@@ -981,6 +981,212 @@ def get_risk_profile(
     }
 
 
+@router.post("/profiles", response_model=dict)
+def create_risk_profile(
+    request: Request,
+    profile_data: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_firm_admin)
+):
+    """Create a custom risk profile"""
+    
+    # Validate required fields
+    required_fields = ["name", "description", "low_returns", "target_returns"]
+    for field in required_fields:
+        if field not in profile_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Missing required field: {field}"
+            )
+    
+    # Check if profile name already exists for this firm
+    existing_profile = db.query(RiskProfile).filter(
+        RiskProfile.firm_id == current_user.firm_id,
+        RiskProfile.name == profile_data["name"]
+    ).first()
+    
+    if existing_profile:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Risk profile with this name already exists"
+        )
+    
+    # Create new risk profile
+    profile = RiskProfile(
+        firm_id=current_user.firm_id,
+        name=profile_data["name"],
+        description=profile_data["description"],
+        low_returns=profile_data["low_returns"],
+        target_returns=profile_data["target_returns"],
+        high_returns=profile_data.get("high_returns", profile_data["target_returns"] * 1.5),
+        risk_profile_enum=profile_data.get("risk_profile_enum", profile_data["name"].lower().replace(" ", "_")),
+        volatility_rating=profile_data.get("volatility_rating", 5),
+        max_drawdown=profile_data.get("max_drawdown", profile_data["low_returns"]),
+        min_score=profile_data.get("min_score"),
+        max_score=profile_data.get("max_score"),
+        asset_allocation=profile_data.get("asset_allocation", {}),
+        suitable_for_retirement=profile_data.get("suitable_for_retirement", True),
+        suitable_for_pre_retirement=profile_data.get("suitable_for_pre_retirement", True),
+        is_active=True,
+        is_default=False,
+        color_code=profile_data.get("color_code", "#6b7280"),
+        created_by_user_id=current_user.id
+    )
+    
+    db.add(profile)
+    db.commit()
+    db.refresh(profile)
+    
+    # Log the creation
+    audit_log = AuditLog.log_action(
+        user=current_user,
+        action="create",
+        resource_type="risk_profile",
+        resource_id=profile.id,
+        description=f"Created custom risk profile: {profile.name}",
+        severity="info",
+        category="admin"
+    )
+    audit_log.ip_address = request.client.host if request.client else None
+    audit_log.user_agent = request.headers.get("user-agent", "")
+    db.add(audit_log)
+    db.commit()
+    
+    return {
+        "message": "Risk profile created successfully",
+        "id": profile.id,
+        "name": profile.name
+    }
+
+
+@router.put("/profiles/{profile_id}", response_model=dict)
+def update_risk_profile(
+    profile_id: int,
+    request: Request,
+    profile_data: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_firm_admin)
+):
+    """Update an existing risk profile"""
+    
+    # Get the profile
+    profile = db.query(RiskProfile).filter(
+        RiskProfile.id == profile_id,
+        RiskProfile.firm_id == current_user.firm_id
+    ).first()
+    
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Risk profile not found"
+        )
+    
+    # Check if trying to rename to an existing profile
+    if "name" in profile_data and profile_data["name"] != profile.name:
+        existing_profile = db.query(RiskProfile).filter(
+            RiskProfile.firm_id == current_user.firm_id,
+            RiskProfile.name == profile_data["name"],
+            RiskProfile.id != profile_id
+        ).first()
+        
+        if existing_profile:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Risk profile with this name already exists"
+            )
+    
+    # Update fields
+    updatable_fields = [
+        "name", "description", "low_returns", "target_returns", "high_returns",
+        "risk_profile_enum", "volatility_rating", "max_drawdown", 
+        "min_score", "max_score", "asset_allocation",
+        "suitable_for_retirement", "suitable_for_pre_retirement",
+        "is_active", "color_code"
+    ]
+    
+    for field in updatable_fields:
+        if field in profile_data:
+            setattr(profile, field, profile_data[field])
+    
+    profile.updated_by_user_id = current_user.id
+    
+    db.commit()
+    db.refresh(profile)
+    
+    # Log the update
+    audit_log = AuditLog.log_action(
+        user=current_user,
+        action="update",
+        resource_type="risk_profile",
+        resource_id=profile.id,
+        description=f"Updated risk profile: {profile.name}",
+        severity="info",
+        category="admin"
+    )
+    audit_log.ip_address = request.client.host if request.client else None
+    audit_log.user_agent = request.headers.get("user-agent", "")
+    db.add(audit_log)
+    db.commit()
+    
+    return {
+        "message": "Risk profile updated successfully",
+        "id": profile.id,
+        "name": profile.name
+    }
+
+
+@router.delete("/profiles/{profile_id}", response_model=dict)
+def delete_risk_profile(
+    profile_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_firm_admin)
+):
+    """Delete a risk profile (soft delete by marking inactive)"""
+    
+    # Get the profile
+    profile = db.query(RiskProfile).filter(
+        RiskProfile.id == profile_id,
+        RiskProfile.firm_id == current_user.firm_id
+    ).first()
+    
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Risk profile not found"
+        )
+    
+    # Check if profile is in use
+    # TODO: Add checks for clients using this profile
+    
+    # Soft delete by marking inactive
+    profile.is_active = False
+    profile.updated_by_user_id = current_user.id
+    
+    db.commit()
+    
+    # Log the deletion
+    audit_log = AuditLog.log_action(
+        user=current_user,
+        action="delete",
+        resource_type="risk_profile",
+        resource_id=profile.id,
+        description=f"Deactivated risk profile: {profile.name}",
+        severity="warning",
+        category="admin"
+    )
+    audit_log.ip_address = request.client.host if request.client else None
+    audit_log.user_agent = request.headers.get("user-agent", "")
+    db.add(audit_log)
+    db.commit()
+    
+    return {
+        "message": "Risk profile deactivated successfully",
+        "id": profile.id,
+        "name": profile.name
+    }
+
+
 @router.get("/engine/calculate-projection")
 def calculate_risk_adjusted_projection(
     initial_amount: float,

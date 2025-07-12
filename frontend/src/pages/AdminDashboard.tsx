@@ -39,23 +39,23 @@ export default function AdminDashboard() {
     {
       title: 'Clients',
       description: 'Manage your client base and households',
-      icon: '👥',
-      color: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      icon: '👨‍👩‍👧‍👦',
+      color: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
       link: '/clients',
       stats: stats?.clientCount?.toString()
     },
     {
       title: 'Risk Assessments',
       description: 'Configure risk profiles and questionnaires',
-      icon: '📊',
-      color: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+      icon: '📋',
+      color: 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)',
       link: '/risk-profiles'
     },
     {
       title: 'Retirement Planning',
       description: 'Quick access to retirement projections',
-      icon: '🏖️',
-      color: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+      icon: '📊',
+      color: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
       link: '/clients'
     }
   ];
@@ -64,68 +64,68 @@ export default function AdminDashboard() {
     {
       title: 'Firm Settings',
       description: 'Business details and preferences',
-      icon: '🏢',
-      color: 'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
+      icon: '⚙️',
+      color: 'linear-gradient(135deg, #374151 0%, #1f2937 100%)',
       link: '/settings'
     },
     {
       title: 'Staff Management',
       description: 'Manage team members and permissions',
-      icon: '👔',
-      color: 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)',
+      icon: '👥',
+      color: 'linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%)',
       link: '/staff',
       stats: stats?.staffCount?.toString()
-    },
-    {
-      title: 'Tax Settings',
-      description: 'Configure tax rates and brackets',
-      icon: '💰',
-      color: 'linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)',
-      link: '/settings?tab=tax'
     }
   ];
 
   const assumptionCards: DashboardCard[] = [
     {
+      title: 'Tax Rates',
+      description: 'Configure personal income tax rates and brackets',
+      icon: '📊',
+      color: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+      link: '/tax-rates'
+    },
+    {
       title: 'Investment Returns',
       description: 'Set default return assumptions by risk profile',
       icon: '📈',
-      color: 'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)',
+      color: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
       link: '/settings?tab=returns'
     },
     {
       title: 'KiwiSaver Defaults',
       description: 'Government contributions and default rates',
-      icon: '🇳🇿',
-      color: 'linear-gradient(135deg, #cfd9df 0%, #e2ebf0 100%)',
+      icon: '🥝',
+      color: 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)',
       link: '/settings?tab=kiwisaver'
     },
     {
       title: 'Inflation & Economics',
       description: 'Economic assumptions for projections',
       icon: '📉',
-      color: 'linear-gradient(135deg, #a3bded 0%, #6991c7 100%)',
+      color: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
       link: '/settings?tab=economics'
     },
     {
       title: 'Life Expectancy',
       description: 'Retirement age and longevity assumptions',
-      icon: '👴',
-      color: 'linear-gradient(135deg, #9795f0 0%, #fbc8d4 100%)',
+      icon: '⏰',
+      color: 'linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%)',
       link: '/settings?tab=retirement'
     },
     {
       title: 'NZ Super Rates',
       description: 'Government pension amounts',
       icon: '🏛️',
-      color: 'linear-gradient(135deg, #a7a6cb 0%, #8989ba 100%)',
+      color: 'linear-gradient(135deg, #374151 0%, #1f2937 100%)',
       link: '/settings?tab=super'
     },
     {
       title: 'Compliance',
       description: 'Review requirements and documentation',
-      icon: '📋',
-      color: 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)',
+      icon: '✓',
+      color: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
       link: '/settings?tab=compliance'
     }
   ];
@@ -142,8 +142,8 @@ export default function AdminDashboard() {
       </h2>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-        gap: '24px'
+        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+        gap: '20px'
       }}>
         {cards.map((card) => (
           <div
@@ -151,43 +151,44 @@ export default function AdminDashboard() {
             onClick={() => navigate(card.link)}
             style={{
               background: card.color,
-              borderRadius: '20px',
-              padding: '32px',
+              borderRadius: '12px',
+              padding: '24px',
               cursor: 'pointer',
               transition: 'all 0.3s ease',
               position: 'relative',
               overflow: 'hidden',
-              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.1)'
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+              border: '1px solid rgba(255, 255, 255, 0.1)'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-8px) scale(1.02)';
-              e.currentTarget.style.boxShadow = '0 20px 40px rgba(0, 0, 0, 0.15)';
+              e.currentTarget.style.transform = 'translateY(-4px)';
+              e.currentTarget.style.boxShadow = '0 8px 25px rgba(0, 0, 0, 0.15)';
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0) scale(1)';
-              e.currentTarget.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.1)';
+              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.1)';
             }}
           >
             <div style={{ position: 'relative', zIndex: 1 }}>
               <div style={{ 
-                fontSize: '48px', 
-                marginBottom: '16px',
-                filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))'
+                fontSize: '32px', 
+                marginBottom: '12px',
+                filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.1))'
               }}>
                 {card.icon}
               </div>
               <h3 style={{ 
-                fontSize: '22px', 
+                fontSize: '18px', 
                 fontWeight: '600', 
                 color: 'white',
-                marginBottom: '8px',
-                textShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                marginBottom: '6px',
+                textShadow: '0 1px 2px rgba(0,0,0,0.2)'
               }}>
                 {card.title}
                 {card.stats && (
                   <span style={{
-                    marginLeft: '12px',
-                    fontSize: '28px',
+                    marginLeft: '8px',
+                    fontSize: '20px',
                     fontWeight: '700',
                     opacity: 0.9
                   }}>
@@ -196,9 +197,9 @@ export default function AdminDashboard() {
                 )}
               </h3>
               <p style={{ 
-                fontSize: '16px', 
-                color: 'rgba(255, 255, 255, 0.9)',
-                lineHeight: '1.5',
+                fontSize: '14px', 
+                color: 'rgba(255, 255, 255, 0.85)',
+                lineHeight: '1.4',
                 textShadow: '0 1px 2px rgba(0,0,0,0.1)'
               }}>
                 {card.description}
@@ -225,8 +226,8 @@ export default function AdminDashboard() {
   return (
     <div style={{ 
       minHeight: '100vh',
-      background: 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)',
-      padding: '40px'
+      background: '#f9fafb',
+      padding: '32px'
     }}>
       <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
         {/* Header */}
@@ -298,56 +299,56 @@ export default function AdminDashboard() {
             <button
               onClick={() => navigate('/clients/new')}
               style={{
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: '#4f46e5',
                 color: 'white',
                 border: 'none',
-                padding: '12px 24px',
-                borderRadius: '10px',
-                fontSize: '16px',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                fontSize: '14px',
                 fontWeight: '500',
                 cursor: 'pointer',
-                transition: 'transform 0.2s ease'
+                transition: 'all 0.2s ease'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-              onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+              onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+              onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
             >
-              ➕ Add New Client
+              + Add New Client
             </button>
             <button
               onClick={() => navigate('/staff')}
               style={{
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: '#059669',
                 color: 'white',
                 border: 'none',
-                padding: '12px 24px',
-                borderRadius: '10px',
-                fontSize: '16px',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                fontSize: '14px',
                 fontWeight: '500',
                 cursor: 'pointer',
-                transition: 'transform 0.2s ease'
+                transition: 'all 0.2s ease'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-              onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+              onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
+              onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
             >
-              📧 Invite Team Member
+              Invite Team Member
             </button>
             <button
               onClick={() => navigate('/settings')}
               style={{
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                background: '#6b7280',
                 color: 'white',
                 border: 'none',
-                padding: '12px 24px',
-                borderRadius: '10px',
-                fontSize: '16px',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                fontSize: '14px',
                 fontWeight: '500',
                 cursor: 'pointer',
-                transition: 'transform 0.2s ease'
+                transition: 'all 0.2s ease'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-              onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+              onMouseEnter={(e) => e.currentTarget.style.background = '#4b5563'}
+              onMouseLeave={(e) => e.currentTarget.style.background = '#6b7280'}
             >
-              ⚙️ Configure Assumptions
+              Configure Assumptions
             </button>
           </div>
         </div>

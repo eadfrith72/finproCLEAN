@@ -50,8 +50,8 @@ export default function UserDashboard() {
   return (
     <div style={{ 
       minHeight: '100vh',
-      background: 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)',
-      padding: '40px'
+      background: '#f9fafb',
+      padding: '32px'
     }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
         {/* Header */}
@@ -98,23 +98,23 @@ export default function UserDashboard() {
           <button
             onClick={() => navigate('/clients/new')}
             style={{
-              background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+              background: '#4f46e5',
               color: 'white',
               border: 'none',
-              padding: '12px 24px',
-              borderRadius: '10px',
-              fontSize: '16px',
+              padding: '10px 20px',
+              borderRadius: '8px',
+              fontSize: '14px',
               fontWeight: '500',
               cursor: 'pointer',
-              transition: 'transform 0.2s ease',
+              transition: 'all 0.2s ease',
               display: 'flex',
               alignItems: 'center',
               gap: '8px'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+            onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+            onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
           >
-            <span style={{ fontSize: '20px' }}>➕</span> Add New Client
+            + Add New Client
           </button>
         </div>
 
@@ -159,7 +159,7 @@ export default function UserDashboard() {
                     width: '56px',
                     height: '56px',
                     borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                    background: '#4f46e5',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -260,7 +260,7 @@ export default function UserDashboard() {
                     }}
                     style={{
                       flex: 1,
-                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      background: '#059669',
                       border: 'none',
                       padding: '8px 16px',
                       borderRadius: '8px',
@@ -268,10 +268,10 @@ export default function UserDashboard() {
                       fontWeight: '500',
                       color: 'white',
                       cursor: 'pointer',
-                      transition: 'transform 0.2s ease'
+                      transition: 'all 0.2s ease'
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-                    onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                    onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
+                    onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
                   >
                     Planning Tools
                   </button>
@@ -287,7 +287,7 @@ export default function UserDashboard() {
             textAlign: 'center',
             boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)'
           }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>📋</div>
+            <div style={{ fontSize: '48px', marginBottom: '16px' }}>👨‍👩‍👧‍👦</div>
             <h3 style={{ fontSize: '24px', fontWeight: '600', color: '#1f2937', marginBottom: '8px' }}>
               No Clients Yet
             </h3>
@@ -297,18 +297,18 @@ export default function UserDashboard() {
             <button
               onClick={() => navigate('/clients/new')}
               style={{
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: '#4f46e5',
                 color: 'white',
                 border: 'none',
                 padding: '12px 32px',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 fontSize: '16px',
                 fontWeight: '500',
                 cursor: 'pointer',
-                transition: 'transform 0.2s ease'
+                transition: 'all 0.2s ease'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
-              onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+              onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+              onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
             >
               Add Your First Client
             </button>

@@ -1,7 +1,7 @@
 """
 Firm models for multi-tenant architecture
 """
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, Enum as SQLEnum, Float, JSON
 from sqlalchemy.orm import relationship
 from .base import BaseModel
 import enum
@@ -82,10 +82,43 @@ class Firm(BaseModel):
     clients = relationship("Client", back_populates="firm", cascade="all, delete-orphan")
     addresses = relationship("Address", back_populates="firm", cascade="all, delete-orphan")
     firm_settings = relationship("FirmSettings", back_populates="firm", uselist=False, cascade="all, delete-orphan")
+    
+    # Tax and financial relationships
+    personal_tax_rates = relationship("PersonalTaxRate", back_populates="firm", cascade="all, delete-orphan")
+    corporate_tax_rates = relationship("CorporateTaxRate", back_populates="firm", cascade="all, delete-orphan")
+    tax_settings = relationship("FirmTaxSettings", back_populates="firm", uselist=False, cascade="all, delete-orphan")
+    investment_tax_regimes = relationship("InvestmentTaxRegime", back_populates="firm", cascade="all, delete-orphan")
+    fee_structures = relationship("FeeStructure", back_populates="firm", cascade="all, delete-orphan")
+    commission_rates = relationship("CommissionRate", back_populates="firm", cascade="all, delete-orphan")
+    hourly_rates = relationship("HourlyRate", back_populates="firm", cascade="all, delete-orphan")
+    
+    # Investment relationships
+    asset_classes = relationship("AssetClass", back_populates="firm", cascade="all, delete-orphan")
+    approved_investments = relationship("ApprovedInvestment", back_populates="firm", cascade="all, delete-orphan")
+    model_portfolios = relationship("ModelPortfolio", back_populates="firm", cascade="all, delete-orphan")
+    
+    # Other relationships
+    education_costs = relationship("EducationCost", back_populates="firm", cascade="all, delete-orphan")
+    insurance_assumptions = relationship("InsuranceAssumption", back_populates="firm", cascade="all, delete-orphan")
+    insurance_providers = relationship("InsuranceProvider", back_populates="firm", cascade="all, delete-orphan")
+    nz_superannuation = relationship("NZSuperannuation", back_populates="firm", cascade="all, delete-orphan")
+    government_benefits = relationship("GovernmentBenefit", back_populates="firm", cascade="all, delete-orphan")
+    properties = relationship("Property", back_populates="firm", cascade="all, delete-orphan")
     invitations = relationship("FirmInvitation", back_populates="firm", cascade="all, delete-orphan")
     risk_profiles = relationship("RiskProfile", back_populates="firm", cascade="all, delete-orphan")
     kiwisaver_providers = relationship("KiwiSaverProvider", back_populates="firm", cascade="all, delete-orphan")
     risk_questionnaires = relationship("RiskQuestionnaire", back_populates="firm", cascade="all, delete-orphan")
+    
+    # New relationships for firm assumptions
+    personal_tax_rates = relationship("PersonalTaxRate", back_populates="firm", cascade="all, delete-orphan")
+    corporate_tax_rates = relationship("CorporateTaxRate", back_populates="firm", cascade="all, delete-orphan")
+    fee_structures = relationship("FeeStructure", back_populates="firm", cascade="all, delete-orphan")
+    commission_rates = relationship("CommissionRate", back_populates="firm", cascade="all, delete-orphan")
+    portfolio_administration = relationship("PortfolioAdministration", back_populates="firm", cascade="all, delete-orphan")
+    hourly_rates = relationship("HourlyRate", back_populates="firm", cascade="all, delete-orphan")
+    asset_classes = relationship("AssetClass", back_populates="firm", cascade="all, delete-orphan")
+    approved_investments = relationship("ApprovedInvestment", back_populates="firm", cascade="all, delete-orphan")
+    model_portfolios = relationship("ModelPortfolio", back_populates="firm", cascade="all, delete-orphan")
     
     def __str__(self):
         return self.name
@@ -138,8 +171,15 @@ class FirmSettings(BaseModel):
     # Default Client Settings
     default_retirement_age = Column(Integer, default=65)
     default_life_expectancy = Column(Integer, default=85)
+    default_life_expectancy_male = Column(Integer, default=84)
+    default_life_expectancy_female = Column(Integer, default=86)
     default_inflation_rate = Column(Integer, default=250)  # 2.5% stored as basis points
     default_investment_timeframe = Column(Integer, default=10)  # years
+    
+    # Health & Lifestyle Impact on Life Expectancy
+    life_expectancy_smoker_reduction = Column(Integer, default=5)  # Years reduction
+    life_expectancy_poor_health_reduction = Column(Integer, default=10)  # Years reduction
+    life_expectancy_excellent_health_increase = Column(Integer, default=5)  # Years increase
     
     # KiwiSaver Defaults
     default_kiwisaver_contribution_rate = Column(Integer, default=300)  # 3% as basis points
@@ -147,11 +187,27 @@ class FirmSettings(BaseModel):
     default_kiwisaver_maturity_age = Column(Integer, default=65)
     default_kiwisaver_fees = Column(Integer, default=95)  # 0.95% as basis points
     
+    # KiwiSaver Advanced Settings
+    kiwisaver_max_workplace_contribution_rate = Column(Integer, default=1000)  # 10% as basis points
+    kiwisaver_tax_credit_amount = Column(Float, default=521.43)  # Annual government contribution
+    kiwisaver_tax_credit_rate = Column(Integer, default=50)  # 50% match rate as basis points
+    kiwisaver_tax_credit_max = Column(Float, default=1042.86)  # Maximum member contribution for credit
+    kiwisaver_minimum_contribution_amount = Column(Float, default=1042.86)  # Minimum annual contribution
+    kiwisaver_age_eligibility = Column(Integer, default=18)  # Minimum age to join
+    kiwisaver_age_subsidies_end = Column(Integer, default=65)  # Age when government contributions stop
+    kiwisaver_expected_age_entitlement = Column(Integer, default=65)  # Expected withdrawal age
+    
     # Planning Assumptions
     default_discount_rate = Column(Integer, default=600)  # 6% as basis points
     conservative_return_rate = Column(Integer, default=400)  # 4% as basis points
     balanced_return_rate = Column(Integer, default=600)  # 6% as basis points
     growth_return_rate = Column(Integer, default=800)  # 8% as basis points
+    
+    # Insurance Assumptions
+    insurance_premium_increase_rate = Column(Integer, default=500)  # 5% annual increase as basis points
+    life_insurance_loading_smoker = Column(Integer, default=5000)  # 50% loading as basis points
+    disability_insurance_loading_manual = Column(Integer, default=2500)  # 25% loading for manual workers
+    trauma_insurance_loading_family_history = Column(Integer, default=2000)  # 20% loading
     
     # Client Management
     client_review_frequency_months = Column(Integer, default=12)
@@ -178,6 +234,16 @@ class FirmSettings(BaseModel):
     data_retention_years = Column(Integer, default=7)
     privacy_policy_url = Column(String(500))
     terms_of_service_url = Column(String(500))
+    
+    # Compliance Texts and Disclosures
+    risk_disclosure_statement = Column(Text)  # Standard risk disclosure text
+    fee_disclosure_statement = Column(Text)  # Fee disclosure text
+    conflict_of_interest_policy = Column(Text)  # COI policy text
+    complaints_procedure = Column(Text)  # How to make complaints
+    disclaimer_text = Column(Text)  # General disclaimer for reports
+    
+    # Referral Sources
+    referral_sources = Column(JSON)  # ["Existing Client", "Professional Referral", "Website", etc.]
     
     # Relationships
     firm = relationship("Firm", back_populates="firm_settings")

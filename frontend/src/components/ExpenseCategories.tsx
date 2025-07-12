@@ -24,14 +24,14 @@ const expenseTypes = [
   { value: 'housing', label: 'Housing', icon: '🏠' },
   { value: 'transportation', label: 'Transportation', icon: '🚗' },
   { value: 'food', label: 'Food & Groceries', icon: '🛒' },
-  { value: 'utilities', label: 'Utilities', icon: '💡' },
+  { value: 'utilities', label: 'Utilities', icon: '⚡' },
   { value: 'insurance', label: 'Insurance', icon: '🛡️' },
-  { value: 'healthcare', label: 'Healthcare', icon: '🏥' },
-  { value: 'education', label: 'Education', icon: '🎓' },
-  { value: 'entertainment', label: 'Entertainment', icon: '🎭' },
-  { value: 'personal', label: 'Personal Care', icon: '💆' },
+  { value: 'healthcare', label: 'Healthcare', icon: '⚕️' },
+  { value: 'education', label: 'Education', icon: '📚' },
+  { value: 'entertainment', label: 'Entertainment', icon: '🎬' },
+  { value: 'personal', label: 'Personal Care', icon: '✂️' },
   { value: 'debt', label: 'Debt Payments', icon: '💳' },
-  { value: 'savings', label: 'Savings & Investments', icon: '💰' },
+  { value: 'savings', label: 'Savings & Investments', icon: '📈' },
   { value: 'other', label: 'Other', icon: '📦' }
 ];
 
@@ -319,7 +319,7 @@ export default function ExpenseCategories({ clientId }: ExpenseCategoriesProps) 
                 onChange={(e) => setFormData({ ...formData, current_amount: parseFloat(e.target.value) || 0 })}
                 min="0"
                 required
-                icon="💵"
+                icon="💰"
                 helpText={`${formData.frequency} amount`}
               />
               

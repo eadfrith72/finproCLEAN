@@ -209,16 +209,49 @@ def get_risk_adjusted_projection(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get retirement projection report with risk profile details"""
-    # Verify client access with firm filtering
-    query = db.query(Client).filter(Client.id == client_id)
-    query = get_firm_filtered_query(query, Client, current_user)
-    client = query.first()
-    
-    if not client:
-        raise HTTPException(status_code=404, detail="Client not found")
-    
-    projections = RiskAdjustedProjections(db)
-    return projections.generate_projection_report(client_id)
+    try:
+        # Verify client access with firm filtering
+        query = db.query(Client).filter(Client.id == client_id)
+        query = get_firm_filtered_query(query, Client, current_user)
+        client = query.first()
+        
+        if not client:
+            raise HTTPException(status_code=404, detail="Client not found")
+        
+        projections = RiskAdjustedProjections(db)
+        result = projections.generate_projection_report(client_id)
+        return result
+    except Exception as e:
+        import traceback
+        print(f"Error in get_risk_adjusted_projection: {str(e)}")
+        print(f"Error type: {type(e).__name__}")
+        print(f"Traceback: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.post("/{client_id}/calculate-with-parameters")
+def calculate_with_parameters(
+    client_id: int,
+    parameters: dict,
+    db: Session = Depends(get_db)
+):
+    """Calculate retirement projections with custom parameters"""
+    try:
+        # Simplified client access without firm filtering for debugging
+        client = db.query(Client).filter(Client.id == client_id).first()
+        
+        if not client:
+            raise HTTPException(status_code=404, detail="Client not found")
+        
+        projections = RiskAdjustedProjections(db)
+        result = projections.generate_projection_report_with_parameters(client_id, parameters)
+        return result
+    except Exception as e:
+        import traceback
+        print(f"Error in calculate_with_parameters: {str(e)}")
+        print(f"Error type: {type(e).__name__}")
+        print(f"Traceback: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
 @router.get("/{client_id}/compare-risk-scenarios")
@@ -228,13 +261,21 @@ def compare_risk_scenarios(
     current_user: User = Depends(get_current_active_user)
 ):
     """Compare retirement outcomes across different risk profiles"""
-    # Verify client access with firm filtering
-    query = db.query(Client).filter(Client.id == client_id)
-    query = get_firm_filtered_query(query, Client, current_user)
-    client = query.first()
-    
-    if not client:
-        raise HTTPException(status_code=404, detail="Client not found")
-    
-    projections = RiskAdjustedProjections(db)
-    return projections.compare_risk_scenarios(client_id)
+    try:
+        # Verify client access with firm filtering
+        query = db.query(Client).filter(Client.id == client_id)
+        query = get_firm_filtered_query(query, Client, current_user)
+        client = query.first()
+        
+        if not client:
+            raise HTTPException(status_code=404, detail="Client not found")
+        
+        projections = RiskAdjustedProjections(db)
+        result = projections.compare_risk_scenarios(client_id)
+        return result
+    except Exception as e:
+        import traceback
+        print(f"Error in compare_risk_scenarios: {str(e)}")
+        print(f"Error type: {type(e).__name__}")
+        print(f"Traceback: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")

@@ -178,6 +178,13 @@ class RiskProfile(BaseModel):
     volatility_rating = Column(Integer, default=1)  # 1-10 scale
     max_drawdown = Column(Float)  # Maximum expected loss percentage
     
+    # Additional Risk Metrics from old finpro
+    source = Column(String(200))  # Source/methodology of the risk profile
+    portfolio_type = Column(String(50))  # Portfolio classification
+    recommended_min_years = Column(Integer)  # Minimum investment timeframe
+    expected_loss_1_year_in = Column(Integer)  # e.g., "1 in 5 years"
+    variation_over_long_term = Column(Float)  # Long-term return variation %
+    
     # Risk Assessment Integration
     risk_profile_enum = Column(String(50))  # Maps to RiskProfileEnum
     min_score = Column(Float)  # Minimum questionnaire score for this profile
@@ -241,6 +248,9 @@ class KiwiSaverAccount(BaseModel):
     employer_contribution_rate = Column(Float, default=3.0)  # Employer contribution percentage
     
     voluntary_contributions = Column(Float, default=0.0)  # Annual amount
+    
+    # Employment income for KiwiSaver calculations (can differ from family member's annual income)
+    employment_income = Column(Float, nullable=True)
     
     risk_profile = Column(Enum(RiskProfileEnum), default=RiskProfileEnum.BALANCED)
     maturity_age = Column(Integer, default=65)

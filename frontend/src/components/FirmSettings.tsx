@@ -69,20 +69,6 @@ export default function FirmSettings() {
     estate_planning_enabled: false
   });
 
-  const [taxSettings, setTaxSettings] = useState({
-    personal_tax_brackets: [
-      { min: 0, max: 14000, rate: 10.5 },
-      { min: 14001, max: 48000, rate: 17.5 },
-      { min: 48001, max: 70000, rate: 30.0 },
-      { min: 70001, max: 180000, rate: 33.0 },
-      { min: 180001, max: 999999999, rate: 39.0 }
-    ],
-    gst_rate: 15.0,
-    paye_threshold: 14000,
-    acc_levy_rate: 1.39,
-    student_loan_threshold: 22828,
-    student_loan_rate: 12.0
-  });
 
   const [returnSettings, setReturnSettings] = useState({
     conservative: { low: 2.0, target: 4.0, high: 6.0 },
@@ -144,7 +130,6 @@ export default function FirmSettings() {
   const tabs = [
     { id: 'basic', label: 'Basic Information', icon: '🏢' },
     { id: 'features', label: 'Features', icon: '⚡' },
-    { id: 'tax', label: 'Tax Settings', icon: '💰' },
     { id: 'returns', label: 'Investment Returns', icon: '📈' },
     { id: 'kiwisaver', label: 'KiwiSaver Defaults', icon: '🇳🇿' },
     { id: 'economics', label: 'Economic Assumptions', icon: '📉' },
@@ -295,7 +280,7 @@ export default function FirmSettings() {
                 fontWeight: '600',
                 color: activeTab === tab.id ? 'white' : '#64748b',
                 background: activeTab === tab.id 
-                  ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
+                  ? '#4f46e5'
                   : 'transparent',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
@@ -350,7 +335,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: '#4f46e5',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -475,7 +460,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: '#059669',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -567,172 +552,6 @@ export default function FirmSettings() {
           </div>
         )}
 
-        {/* Tax Settings Tab */}
-        {activeTab === 'tax' && (
-          <div>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              marginBottom: '32px',
-              paddingBottom: '24px',
-              borderBottom: '2px solid #f8fafc'
-            }}>
-              <div style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginRight: '20px',
-                fontSize: '24px'
-              }}>
-                💰
-              </div>
-              <div>
-                <h3 style={{
-                  fontSize: '24px',
-                  fontWeight: '700',
-                  margin: '0 0 4px 0',
-                  color: '#1f2937'
-                }}>
-                  Tax Settings
-                </h3>
-                <p style={{
-                  fontSize: '16px',
-                  color: '#6b7280',
-                  margin: 0
-                }}>
-                  Configure tax rates and thresholds
-                </p>
-              </div>
-            </div>
-            
-            <div style={{ marginBottom: '40px' }}>
-              <h4 style={{ 
-                fontSize: '18px', 
-                fontWeight: '600', 
-                color: '#374151', 
-                marginBottom: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}>
-                <span style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '16px'
-                }}>
-                  📊
-                </span>
-                Personal Tax Brackets (2024/25)
-              </h4>
-              <div style={{
-                backgroundColor: '#f8fafc',
-                borderRadius: '16px',
-                padding: '24px',
-                border: '2px solid #e2e8f0'
-              }}>
-                {taxSettings.personal_tax_brackets.map((bracket, index) => (
-                  <div key={index} style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr 1fr',
-                    gap: '20px',
-                    marginBottom: index < taxSettings.personal_tax_brackets.length - 1 ? '20px' : '0',
-                    paddingBottom: index < taxSettings.personal_tax_brackets.length - 1 ? '20px' : '0',
-                    borderBottom: index < taxSettings.personal_tax_brackets.length - 1 ? '1px solid #e5e7eb' : 'none'
-                  }}>
-                    <FormField
-                      label={index === 0 ? 'From ($)' : ''}
-                      name={`bracket_${index}_min`}
-                      type="number"
-                      value={bracket.min}
-                      onChange={(e) => {
-                        const newBrackets = [...taxSettings.personal_tax_brackets];
-                        newBrackets[index].min = parseInt(e.target.value) || 0;
-                        setTaxSettings({ ...taxSettings, personal_tax_brackets: newBrackets });
-                      }}
-                      icon="💵"
-                    />
-                    <FormField
-                      label={index === 0 ? 'To ($)' : ''}
-                      name={`bracket_${index}_max`}
-                      type="number"
-                      value={bracket.max}
-                      onChange={(e) => {
-                        const newBrackets = [...taxSettings.personal_tax_brackets];
-                        newBrackets[index].max = parseInt(e.target.value) || 0;
-                        setTaxSettings({ ...taxSettings, personal_tax_brackets: newBrackets });
-                      }}
-                      icon="💵"
-                    />
-                    <FormField
-                      label={index === 0 ? 'Tax Rate (%)' : ''}
-                      name={`bracket_${index}_rate`}
-                      type="number"
-                      value={bracket.rate}
-                      onChange={(e) => {
-                        const newBrackets = [...taxSettings.personal_tax_brackets];
-                        newBrackets[index].rate = parseFloat(e.target.value) || 0;
-                        setTaxSettings({ ...taxSettings, personal_tax_brackets: newBrackets });
-                      }}
-                      icon="📊"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px' }}>
-              <FormField
-                label="GST Rate (%)"
-                name="gst_rate"
-                type="number"
-                value={taxSettings.gst_rate}
-                onChange={(e) => setTaxSettings({ ...taxSettings, gst_rate: parseFloat(e.target.value) || 0 })}
-                icon="🏷️"
-                helpText="Goods and Services Tax rate"
-              />
-              
-              <FormField
-                label="ACC Levy Rate (%)"
-                name="acc_levy_rate"
-                type="number"
-                value={taxSettings.acc_levy_rate}
-                onChange={(e) => setTaxSettings({ ...taxSettings, acc_levy_rate: parseFloat(e.target.value) || 0 })}
-                icon="🏥"
-                helpText="Accident Compensation Corporation levy"
-              />
-
-              <FormField
-                label="Student Loan Threshold ($)"
-                name="student_loan_threshold"
-                type="number"
-                value={taxSettings.student_loan_threshold}
-                onChange={(e) => setTaxSettings({ ...taxSettings, student_loan_threshold: parseInt(e.target.value) || 0 })}
-                icon="🎓"
-                helpText="Annual income threshold for repayments"
-              />
-
-              <FormField
-                label="Student Loan Rate (%)"
-                name="student_loan_rate"
-                type="number"
-                value={taxSettings.student_loan_rate}
-                onChange={(e) => setTaxSettings({ ...taxSettings, student_loan_rate: parseFloat(e.target.value) || 0 })}
-                icon="📚"
-                helpText="Repayment rate above threshold"
-              />
-            </div>
-          </div>
-        )}
-
         {/* Investment Returns Tab */}
         {activeTab === 'returns' && (
           <div>
@@ -747,7 +566,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                background: '#7c3aed',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -905,7 +724,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: '#4f46e5',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1031,7 +850,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: '#059669',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1137,7 +956,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: '#ea580c',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1179,7 +998,7 @@ export default function FirmSettings() {
                   width: '32px',
                   height: '32px',
                   borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  background: '#059669',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1299,7 +1118,7 @@ export default function FirmSettings() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                background: '#4f46e5',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1360,7 +1179,7 @@ export default function FirmSettings() {
                     width: '32px',
                     height: '32px',
                     borderRadius: '8px',
-                    background: 'linear-gradient(135deg, #fb923c 0%, #f97316 100%)',
+                    background: '#ea580c',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1524,7 +1343,7 @@ export default function FirmSettings() {
                   width: '32px',
                   height: '32px',
                   borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                  background: '#4f46e5',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1666,7 +1485,7 @@ export default function FirmSettings() {
             fontSize: '16px',
             fontWeight: '600',
             color: 'white',
-            background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+            background: '#4f46e5',
             cursor: saving ? 'not-allowed' : 'pointer',
             opacity: saving ? 0.7 : 1,
             transition: 'all 0.3s ease',

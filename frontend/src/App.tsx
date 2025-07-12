@@ -21,6 +21,7 @@ import FirmSettings from './components/FirmSettings';
 import RiskAssessmentWizard from './components/RiskAssessmentWizard';
 import RiskProfileManagement from './components/RiskProfileManagement';
 import KiwiSaverPlanner from './components/KiwiSaverPlanner';
+import TaxManagement from './components/TaxManagement';
 
 const queryClient = new QueryClient();
 
@@ -136,6 +137,14 @@ function AppRoutes() {
         <ProtectedRoute requiredPermission="can_edit_firm_settings">
           <Layout>
             <RiskProfileManagement />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/tax-rates" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <TaxManagement />
           </Layout>
         </ProtectedRoute>
       } />

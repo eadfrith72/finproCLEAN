@@ -85,26 +85,87 @@ FinPro Modern is a complete modernization of the legacy FinPro retirement planni
 - **Minimal layout for dashboards** with user profile widget
 - **Comprehensive firm settings** with 9 tabs for all assumptions
 
+## Completed Features (Phase 2) ✅
+
+### 9. Comprehensive Firm Assumptions System
+- **Tax Management** ✅
+  - PersonalTaxRate model with bracket-based calculations
+  - Tax calculator with effective rate display
+  - UI for managing tax rates and brackets
+  - Support for ACC levy and year-based rates
+  
+- **Fee & Commission Structures** ✅
+  - FeeStructure model supporting fixed, percentage, tiered, and banded fees
+  - CommissionRate tracking with volume bonuses
+  - PortfolioAdministration for platform fees
+  - HourlyRate management by staff level
+  
+- **Investment Framework** ✅
+  - AssetClass definitions with risk metrics
+  - ApprovedInvestment product catalog
+  - ModelPortfolio configurations
+  - InvestmentRestriction system
+  
+- **Enhanced Life & Insurance Assumptions** ✅
+  - Gender-specific life expectancy
+  - Health/lifestyle impact factors
+  - InsuranceAssumption with premium calculations
+  - Insurance provider management
+  
+- **Education Planning** ✅
+  - EducationCost by level and institution type
+  - EducationPlan for family members
+  - Inflation-adjusted projections
+  
+- **Government Benefits** ✅
+  - NZ Superannuation rates
+  - Working for Families calculations
+  - Accommodation Supplement by region
+  
+- **Flexible Property System** ✅
+  - Key-value storage for custom settings
+  - Support for legacy data migration
+  - Type-safe property management
+
+### 10. Enhanced Calculation Engines ✅
+- **Retirement Calculator Updates** ✅
+  - Integrated PersonalTaxRate model for accurate net income calculations
+  - Dynamic tax calculations with bracket-based system
+  - Gender-specific life expectancy with health modifiers
+  - Smoking impact on life expectancy
+  - Firm-specific return assumptions by risk profile
+  - Tax-aware projections showing gross income, tax paid, and net income
+  
+- **Risk-Adjusted Returns** ✅
+  - Uses RiskProfile expected returns if configured
+  - Falls back to FirmSettings default rates
+  - Scenario adjustments (low: 70%, high: 130% of base)
+  - Automatic conservative shift near/in retirement
+
+- **KiwiSaver Calculator Updates** ✅
+  - Uses firm-specific KiwiSaver settings
+  - Tax credit amount and percentage from FirmSettings
+  - Maximum workplace contribution rates
+  - Age eligibility and entitlement settings
+  - Maturity age configuration
+
 ## Outstanding Tasks
 
-### High Priority
-None remaining - all high-priority tasks completed! 🎉
-
 ### Medium Priority
-1. **KiwiSaver Provider Management System** (id: 43)
+1. **UI for Fee & Commission Management** (id: 13)
+   - Interface for fee structures
+   - Commission rate configuration
+   - Platform administration fees
+
+2. **UI for Asset Class Management** (id: 14)
+   - Asset class configuration
+   - Approved investment catalog
+   - Model portfolio builder
+
+3. **KiwiSaver Provider Management System** (id: 43)
    - Admin interface to manage available providers
    - Provider fees and fund options
    - Performance tracking
-
-2. **Firm-level Assumption Override System** (id: 44)
-   - Allow firms to customize calculation assumptions
-   - Inflation rates, return assumptions
-   - Tax settings
-
-3. **Education Cost Calculations** (id: 19)
-   - Calculate education costs for dependents
-   - Private school, university projections
-   - Integration with retirement planning
 
 ### Low Priority
 1. **Role-based Navigation** (id: 45) - PARTIALLY COMPLETE
@@ -152,6 +213,9 @@ docker-compose up
 - API Docs: http://localhost:8002/docs
 - Database: localhost:5433
 
+# Run database migrations
+docker-compose exec finpro-api alembic upgrade head
+
 # Create test firm and users
 1. Navigate to http://localhost:3002/register
 2. Complete firm registration
@@ -163,8 +227,9 @@ docker-compose up
 - `/api/firms/*` - Firm management
 - `/api/clients/*` - Client CRUD and family members
 - `/api/retirement/*` - Income, expenses, projections
-- `/api/risk-assessment/*` - Risk profiles and assessments
+- `/api/risk/*` - Risk profiles and assessments
 - `/api/staff/*` - Staff management
+- `/api/tax/*` - Tax rate management and calculations
 
 ## Important Notes
 - Always run lint/typecheck before committing

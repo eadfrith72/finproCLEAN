@@ -452,7 +452,7 @@ const ContactInfoStep = ({
       overflow: 'hidden'
     }}>
       <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>📞</div>
+        <div style={{ fontSize: '48px', marginBottom: '16px' }}>✓</div>
         <h2 style={{ fontSize: '24px', fontWeight: 'bold', margin: '0 0 8px 0', color: '#1f2937' }}>
           Contact Information
         </h2>
@@ -760,7 +760,7 @@ const ContactInfoStep = ({
               e.currentTarget.style.boxShadow = '0 4px 16px rgba(16, 185, 129, 0.3)';
             }}
           >
-            🚀 Create Client
+            Create Client
           </button>
         </div>
       </form>

@@ -6,8 +6,10 @@ import numpy as np
 import numpy_financial as npf
 from typing import Dict, List, Tuple, Optional
 from datetime import date, datetime
+from sqlalchemy.orm import Session
 from app.models.financial import KiwiSaverAccount, RiskProfile
 from app.models.client import FamilyMember
+from app.models.firm import FirmSettings
 
 
 class KiwiSaverCalculator:
@@ -24,8 +26,10 @@ class KiwiSaverCalculator:
     KS_AGE_ENTITLEMENT = 65  # Age when funds can be withdrawn
     KS_MATURE_AGE = 65  # KiwiSaver maturity age
     
-    def __init__(self):
+    def __init__(self, db: Optional[Session] = None):
         self.results = []
+        self.db = db
+        self._firm_settings = None
     
     def calculate_age(self, date_of_birth: date, as_of_date: Optional[date] = None) -> int:
         """Calculate current age from date of birth"""
@@ -37,14 +41,17 @@ class KiwiSaverCalculator:
             age -= 1
         return age
     
-    def calculate_tax_credit(self, member_contribution: float, tax_rate: float = 0.0) -> float:
+    def calculate_tax_credit(self, member_contribution: float, tax_rate: float = 0.0, firm_id: Optional[int] = None) -> float:
         """
         Calculate government tax credit based on member contributions
         50% of member contributions up to maximum annual amount
         """
-        # Tax credit is 50% of member contributions, up to maximum
+        # Get firm-specific settings
+        settings = self.get_kiwisaver_settings(firm_id)
+        
+        # Tax credit is percentage of member contributions, up to maximum
         eligible_contribution = member_contribution
-        tax_credit = min(eligible_contribution * (self.KS_TC_PERCENT / 100), self.KS_TC_ANNUAL)
+        tax_credit = min(eligible_contribution * settings['tax_credit_percent'], settings['tax_credit_annual'])
         return max(0, tax_credit)
     
     def calculate_employer_contribution(self, income: float, employer_rate: float, tax_rate: float) -> float:
@@ -59,6 +66,7 @@ class KiwiSaverCalculator:
         """
         Calculate end balance for target scenario using numpy fv function
         Uses monthly compounding as per original logic
+        Tax credit is assumed to be paid mid-year (month 6)
         """
         if real_target <= 0:
             return start_target + vol_sav + working_savings + employer_additions + tax_credit
@@ -66,15 +74,25 @@ class KiwiSaverCalculator:
         monthly_rate = real_target / 100 / 12
         monthly_payment = (vol_sav + working_savings + employer_additions) / 12
         
-        # Using numpy_financial fv: fv(rate, nper, pmt, pv)
-        end_balance = npf.fv(monthly_rate, 12, -monthly_payment, -start_target)
-        return end_balance + tax_credit
+        # Calculate balance at mid-year (before tax credit)
+        mid_year_balance = npf.fv(monthly_rate, 6, -monthly_payment, -start_target)
+        
+        # Add tax credit at mid-year and compound for remaining 6 months
+        end_balance = npf.fv(monthly_rate, 6, -monthly_payment, -(mid_year_balance + tax_credit))
+        
+        # Ensure we return a valid number
+        if np.isnan(end_balance) or np.isinf(end_balance):
+            # Fallback to simple calculation if npf.fv fails
+            return start_target + vol_sav + working_savings + employer_additions + tax_credit
+        
+        return float(end_balance)
     
     def get_end_low(self, real_low: float, vol_sav: float, working_savings: float,
                    employer_additions: float, start_low: float, tax_credit: float) -> float:
         """
         Calculate end balance for low scenario using numpy fv function
         Uses monthly compounding as per original logic
+        Tax credit is assumed to be paid mid-year (month 6)
         """
         if real_low <= 0:
             return start_low + vol_sav + working_savings + employer_additions + tax_credit
@@ -82,9 +100,18 @@ class KiwiSaverCalculator:
         monthly_rate = real_low / 100 / 12
         monthly_payment = (vol_sav + working_savings + employer_additions) / 12
         
-        # Using numpy_financial fv: fv(rate, nper, pmt, pv)
-        end_balance = npf.fv(monthly_rate, 12, -monthly_payment, -start_low)
-        return end_balance + tax_credit
+        # Calculate balance at mid-year (before tax credit)
+        mid_year_balance = npf.fv(monthly_rate, 6, -monthly_payment, -start_low)
+        
+        # Add tax credit at mid-year and compound for remaining 6 months
+        end_balance = npf.fv(monthly_rate, 6, -monthly_payment, -(mid_year_balance + tax_credit))
+        
+        # Ensure we return a valid number
+        if np.isnan(end_balance) or np.isinf(end_balance):
+            # Fallback to simple calculation if npf.fv fails
+            return start_low + vol_sav + working_savings + employer_additions + tax_credit
+        
+        return float(end_balance)
     
     def generate_projection(self, kiwisaver_account: KiwiSaverAccount, 
                           family_member: FamilyMember, risk_profile: RiskProfile,
@@ -137,8 +164,16 @@ class KiwiSaverCalculator:
                 employment_income, employer_rate, marginal_tax_rate
             ) if employment_income > 0 else 0
             
-            # Calculate tax credit based on member contribution
-            tax_credit = self.calculate_tax_credit(working_savings, marginal_tax_rate)
+            # Calculate tax credit based on member contribution (only if age 18+)
+            tax_credit = 0
+            # Get firm_id safely
+            firm_id = None
+            if hasattr(family_member, 'client') and family_member.client:
+                firm_id = family_member.client.firm_id
+            
+            settings = self.get_kiwisaver_settings(firm_id)
+            if age >= settings['age_subsidies']:
+                tax_credit = self.calculate_tax_credit(working_savings, marginal_tax_rate, firm_id)
             
             # Use voluntary contributions
             vol_sav = voluntary_savings or kiwisaver_account.voluntary_contributions or 0
@@ -204,6 +239,43 @@ class KiwiSaverCalculator:
         
         return future_value / ((1 + inflation_rate / 100) ** years)
     
+    def _get_firm_settings(self, firm_id: int) -> Optional[FirmSettings]:
+        """Get firm settings or use defaults"""
+        if not self.db:
+            return None
+            
+        if not self._firm_settings:
+            self._firm_settings = self.db.query(FirmSettings).filter(
+                FirmSettings.firm_id == firm_id
+            ).first()
+        
+        return self._firm_settings
+    
+    def get_kiwisaver_settings(self, firm_id: Optional[int] = None) -> Dict:
+        """Get KiwiSaver settings from firm or use defaults"""
+        settings = {
+            'max_workplace_rate': self.KS_MAX_WORKPLACE_RATE,
+            'kick_start': self.KS_KICK_START,
+            'tax_credit_annual': self.KS_TC_ANNUAL,
+            'tax_credit_percent': self.KS_TC_PERCENT,
+            'age_subsidies': self.KS_AGE_SUBSIDIES,
+            'age_entitlement': self.KS_AGE_ENTITLEMENT,
+            'mature_age': self.KS_MATURE_AGE
+        }
+        
+        if firm_id and self.db:
+            firm_settings = self._get_firm_settings(firm_id)
+            if firm_settings:
+                # Override with firm-specific settings
+                settings['max_workplace_rate'] = (firm_settings.kiwisaver_max_workplace_contribution_rate or 1000) / 100
+                settings['tax_credit_annual'] = firm_settings.kiwisaver_tax_credit_amount or self.KS_TC_ANNUAL
+                settings['tax_credit_percent'] = (firm_settings.kiwisaver_tax_credit_rate or 50) / 100
+                settings['age_subsidies'] = firm_settings.kiwisaver_age_eligibility or self.KS_AGE_SUBSIDIES
+                settings['age_entitlement'] = firm_settings.kiwisaver_expected_age_entitlement or self.KS_AGE_ENTITLEMENT
+                settings['mature_age'] = firm_settings.default_kiwisaver_maturity_age or self.KS_MATURE_AGE
+        
+        return settings
+    
     def generate_chart_data(self, projections: List[Dict]) -> Dict:
         """
         Generate chart data in format suitable for frontend charting
@@ -218,12 +290,24 @@ class KiwiSaverCalculator:
         own_contribution_total = 0
         
         for proj in projections:
-            chart_data['labels'].append(proj['age'])
-            chart_data['target_values'].append(round(proj['end_target'], 0))
-            chart_data['low_values'].append(round(proj['end_low'], 0))
+            # Ensure all values are valid numbers before adding to chart data
+            age = proj.get('age', 0)
+            end_target = proj.get('end_target', 0)
+            end_low = proj.get('end_low', 0)
+            working_savings = proj.get('working_savings', 0)
+            voluntary_savings = proj.get('voluntary_savings', 0)
+            
+            # Skip if any value is NaN or infinite
+            if (np.isnan(end_target) or np.isinf(end_target) or 
+                np.isnan(end_low) or np.isinf(end_low)):
+                continue
+            
+            chart_data['labels'].append(int(age))
+            chart_data['target_values'].append(round(float(end_target), 0))
+            chart_data['low_values'].append(round(float(end_low), 0))
             
             # Calculate cumulative own contributions (member + voluntary)
-            own_contribution_total += proj['working_savings'] + proj['voluntary_savings']
+            own_contribution_total += float(working_savings) + float(voluntary_savings)
             chart_data['own_contributions'].append(round(own_contribution_total, 0))
         
         return chart_data

@@ -1,13 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { clientApi, apiClient } from '../api/client';
+import FormField from './FormField';
+import { createRoot } from 'react-dom/client';
+import { KiwiSaverPrint } from './KiwiSaverPrint';
 
 interface KiwiSaverPlannerProps {
   clientId?: number;
 }
 
-interface MemberInfo {
+export interface MemberInfo {
   id: number;
   first_name: string;
   last_name: string;
@@ -16,6 +19,22 @@ interface MemberInfo {
   kiwisaver_contribution_rate: number;
   date_of_birth: string;
   employment_status?: string;
+}
+
+interface KiwiSaverAccountData {
+  id?: number;
+  client_id?: number;
+  family_member_id: number;
+  provider_name: string;
+  scheme_name: string;
+  current_balance: number;
+  contribution_rate: number;
+  employer_contribution_rate: number;
+  voluntary_contributions: number;
+  employment_income?: number;
+  risk_profile: string;
+  maturity_age: number;
+  already_in_kiwisaver: boolean;
 }
 
 interface ProjectionData {
@@ -51,19 +70,54 @@ interface ProjectionData {
 }
 
 const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
-  const maxValue = Math.max(...data.target_values, ...data.low_values, ...data.own_contributions);
+  // Check if data exists and has required properties
+  if (!data || !data.labels || !data.target_values || !data.low_values || !data.own_contributions) {
+    return (
+      <div style={{
+        backgroundColor: 'white',
+        borderRadius: '16px',
+        padding: '24px',
+        boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+        border: '1px solid #f1f5f9',
+        textAlign: 'center'
+      }}>
+        <h3 style={{ fontSize: '18px', fontWeight: '600', marginBottom: '20px', color: '#1f2937' }}>
+          📈 KiwiSaver Growth Projection
+        </h3>
+        <p style={{ color: '#6b7280' }}>No projection data available</p>
+      </div>
+    );
+  }
+
+  // Ensure all arrays have valid numbers and calculate max value safely
+  const safeTargetValues = data.target_values?.filter(v => typeof v === 'number' && !isNaN(v)) || [];
+  const safeLowValues = data.low_values?.filter(v => typeof v === 'number' && !isNaN(v)) || [];
+  const safeOwnContributions = data.own_contributions?.filter(v => typeof v === 'number' && !isNaN(v)) || [];
+  
+  const allValues = [...safeTargetValues, ...safeLowValues, ...safeOwnContributions];
+  const maxValue = allValues.length > 0 ? Math.max(...allValues) : 1000; // fallback to 1000 if no valid values
+  const safeMaxValue = maxValue > 0 ? maxValue : 1000; // ensure positive non-zero value
+  
   const chartWidth = 800;
   const chartHeight = 400;
   const padding = 60;
   
-  // Create SVG path for line chart
   const createPath = (values: number[]) => {
-    if (values.length === 0) return '';
+    if (!values || values.length === 0) return '';
     
     const points = values.map((value, index) => {
-      const x = padding + (index / (values.length - 1)) * (chartWidth - 2 * padding);
-      const y = chartHeight - padding - (value / maxValue) * (chartHeight - 2 * padding);
-      return `${x},${y}`;
+      // Ensure we have valid numbers
+      const safeValue = typeof value === 'number' && !isNaN(value) ? value : 0;
+      const safeIndex = typeof index === 'number' && !isNaN(index) ? index : 0;
+      
+      const x = padding + (safeIndex / Math.max(values.length - 1, 1)) * (chartWidth - 2 * padding);
+      const y = chartHeight - padding - (safeValue / safeMaxValue) * (chartHeight - 2 * padding);
+      
+      // Ensure coordinates are valid numbers
+      const safeX = isNaN(x) ? padding : x;
+      const safeY = isNaN(y) ? chartHeight - padding : y;
+      
+      return `${safeX},${safeY}`;
     });
     
     return `M ${points.join(' L ')}`;
@@ -114,7 +168,7 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           
           {/* Target returns line */}
           <path
-            d={createPath(data.target_values)}
+            d={createPath(data.target_values || [])}
             fill="none"
             stroke="#3b82f6"
             strokeWidth="3"
@@ -122,7 +176,7 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           
           {/* Low returns line */}
           <path
-            d={createPath(data.low_values)}
+            d={createPath(data.low_values || [])}
             fill="none"
             stroke="#ef4444"
             strokeWidth="3"
@@ -130,7 +184,7 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           
           {/* Own contributions line */}
           <path
-            d={createPath(data.own_contributions)}
+            d={createPath(data.own_contributions || [])}
             fill="none"
             stroke="#f59e0b"
             strokeWidth="3"
@@ -139,7 +193,7 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           {/* Y-axis labels */}
           {[0, 0.2, 0.4, 0.6, 0.8, 1.0].map((ratio) => {
             const y = chartHeight - padding - ratio * (chartHeight - 2 * padding);
-            const value = maxValue * ratio;
+            const value = safeMaxValue * ratio;
             return (
               <text
                 key={ratio}
@@ -155,19 +209,21 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           })}
           
           {/* X-axis labels */}
-          {data.labels.filter((_, index) => 
+          {(data.labels || []).filter((_, index) => 
             index === 0 || 
-            index === Math.floor(data.labels.length / 4) ||
-            index === Math.floor(data.labels.length / 2) ||
-            index === Math.floor(3 * data.labels.length / 4) ||
-            index === data.labels.length - 1
-          ).map((age, filteredIndex, filteredArray) => {
-            const originalIndex = data.labels.indexOf(age);
-            const x = padding + (originalIndex / (data.labels.length - 1)) * (chartWidth - 2 * padding);
+            index === Math.floor((data.labels?.length || 1) / 4) ||
+            index === Math.floor((data.labels?.length || 1) / 2) ||
+            index === Math.floor(3 * (data.labels?.length || 1) / 4) ||
+            index === (data.labels?.length || 1) - 1
+          ).map((age) => {
+            const originalIndex = (data.labels || []).indexOf(age);
+            const safeLabelsLength = Math.max((data.labels?.length || 1), 1);
+            const x = padding + (originalIndex / (safeLabelsLength - 1)) * (chartWidth - 2 * padding);
+            const safeX = isNaN(x) ? padding : x;
             return (
               <text
                 key={age}
-                x={x}
+                x={safeX}
                 y={chartHeight - padding + 20}
                 textAnchor="middle"
                 fontSize="12"
@@ -177,7 +233,6 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
               </text>
             );
           })}
-          
         </svg>
       </div>
       
@@ -218,39 +273,122 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
   );
 };
 
+// Default form data structure - keep numeric values as strings for form inputs
+const getDefaultFormData = (member?: MemberInfo) => ({
+  employment_income: String(member?.annual_income || 0),
+  bonus_or_other_income: '0',
+  marginal_tax_rate: '30',
+  voluntary_savings: '0',
+  current_balance: '0',
+  provider_name: '',
+  risk_profile: 'Balanced',
+  already_in_kiwisaver: member?.kiwisaver_member || false,
+  employed: member ? (member.employment_status === 'employed' || member.employment_status === 'self_employed') : true,
+  contribution_rate: String(member?.kiwisaver_contribution_rate || 3),
+  employer_contribution_rate: '3',
+  maturity_age: '65'
+});
+
 export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPlannerProps) {
   const { clientId: paramClientId } = useParams<{ clientId: string }>();
   const clientId = propClientId || parseInt(paramClientId || '0');
+  const queryClient = useQueryClient();
+  
+  // Simplified state
   const [selectedMember, setSelectedMember] = useState<MemberInfo | null>(null);
-  const [formData, setFormData] = useState({
-    employment_income: 0,
-    bonus_or_other_income: 0,
-    marginal_tax_rate: 30,
-    voluntary_savings: 0,
-    current_balance: 0,
-    provider_name: '',
-    risk_profile: 'Balanced',
-    already_in_kiwisaver: false,
-    employed: true,
-    contribution_rate: 3,
-    employer_contribution_rate: 3,
-    maturity_age: 65
-  });
+  const [formData, setFormData] = useState(getDefaultFormData());
   const [projectionData, setProjectionData] = useState<ProjectionData | null>(null);
+  const [memberDataLoaded, setMemberDataLoaded] = useState(false);
+  const [formModified, setFormModified] = useState(false);
+  const [saveTimerRef, setSaveTimerRef] = useState<NodeJS.Timeout | null>(null);
+  const [currentAccountId, setCurrentAccountId] = useState<number | null>(null);
+
+  // Fetch client details for print
+  const { data: clientDetails } = useQuery({
+    queryKey: ['clients', clientId],
+    queryFn: () => clientApi.getClient(clientId).then(res => res.data)
+  });
 
   // Fetch family members who are KiwiSaver members
-  const { data: familyMembers, isLoading } = useQuery({
+  const { data: familyMembers, isLoading: familyMembersLoading } = useQuery({
     queryKey: ['clients', clientId, 'family-members'],
     queryFn: () => clientApi.getFamilyMembers(clientId).then(res => res.data)
   });
 
+  // Fetch KiwiSaver account for current member
+  const { data: kiwiSaverAccount, refetch: refetchKiwiSaverAccount, isLoading: accountLoading } = useQuery({
+    queryKey: ['clients', clientId, 'family-members', selectedMember?.id, 'kiwisaver-account'],
+    queryFn: async () => {
+      if (!selectedMember) return null;
+      console.log('Fetching KiwiSaver account for member:', selectedMember.id);
+      try {
+        const response = await apiClient.get(
+          `/clients/${clientId}/family-members/${selectedMember.id}/kiwisaver-account/`
+        );
+        console.log('Fetched account data:', response.data);
+        return response.data;
+      } catch (error: any) {
+        if (error.response?.status === 404) {
+          console.log('No account found for member:', selectedMember.id);
+          return null; // Account doesn't exist yet
+        }
+        throw error;
+      }
+    },
+    enabled: !!selectedMember,
+    retry: false,
+    staleTime: 0, // Always refetch
+    cacheTime: 0 // Don't cache
+  });
+
+  // Auto-save mutation
+  const saveAccountMutation = useMutation({
+    mutationFn: async (accountData: KiwiSaverAccountData) => {
+      if (accountData.id) {
+        return await apiClient.put(
+          `/clients/${clientId}/kiwisaver-accounts/${accountData.id}/`,
+          accountData
+        );
+      } else {
+        return await apiClient.post(
+          `/clients/${clientId}/kiwisaver-accounts/`,
+          accountData
+        );
+      }
+    },
+    onSuccess: async (response) => {
+      console.log('Auto-save successful, response:', response.data);
+      setFormModified(false); // Reset modified flag after successful save
+      // Update the account ID if this was a new account
+      if (response.data?.id && !currentAccountId) {
+        setCurrentAccountId(response.data.id);
+      }
+      // Update the cache with the new data
+      queryClient.setQueryData(
+        ['clients', clientId, 'family-members', selectedMember?.id, 'kiwisaver-account'],
+        response.data
+      );
+      // Invalidate the query to ensure fresh data on next load
+      await queryClient.invalidateQueries(['clients', clientId, 'family-members', selectedMember?.id, 'kiwisaver-account']);
+      // Trigger recalculation after successful save
+      performCalculation();
+    },
+    onError: (error) => {
+      console.error('Auto-save error:', error);
+    }
+  });
+
   // Calculate projection mutation
   const calculateProjection = useMutation({
-    mutationFn: (params: { memberId: number; data: any }) => 
-      apiClient.post(`/clients/${clientId}/kiwisaver/${params.memberId}/calculate`, params.data)
-        .then(res => res.data),
+    mutationFn: (params: { memberId: number; data: any }) => {
+      return apiClient.post(`/clients/${clientId}/kiwisaver/${params.memberId}/calculate`, params.data)
+        .then(res => res.data);
+    },
     onSuccess: (data) => {
-      setProjectionData(data);
+      console.log('Calculation successful');
+      if (data && data.chart_data) {
+        setProjectionData(data);
+      }
     },
     onError: (error) => {
       console.error('Error calculating projection:', error);
@@ -263,37 +401,247 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       const kiwiMembers = familyMembers.filter((member: MemberInfo) => member.kiwisaver_member);
       if (kiwiMembers.length > 0) {
         setSelectedMember(kiwiMembers[0]);
-        setFormData(prev => ({
-          ...prev,
-          employment_income: kiwiMembers[0].annual_income || 0,
-          contribution_rate: kiwiMembers[0].kiwisaver_contribution_rate || 3,
-          employed: kiwiMembers[0].employment_status === 'employed' || kiwiMembers[0].employment_status === 'self_employed'
-        }));
       }
     }
   }, [familyMembers, selectedMember]);
 
-  const handleCalculate = () => {
+  // Effect 1: Load member data when selected/changed
+  useEffect(() => {
+    if (selectedMember && !memberDataLoaded && !accountLoading) {
+      console.log('Loading data for member:', selectedMember.id);
+      console.log('KiwiSaver account data:', kiwiSaverAccount);
+      console.log('Account loading:', accountLoading);
+      
+      // If account data exists, use it; otherwise use member defaults
+      if (kiwiSaverAccount) {
+        console.log('Loading saved account data:', kiwiSaverAccount);
+        console.log('Employment income from account:', kiwiSaverAccount.employment_income);
+        console.log('Annual income from member:', selectedMember.annual_income);
+        
+        // Map backend risk profile to display format
+        const riskProfileDisplayMap: { [key: string]: string } = {
+          'conservative': 'Conservative',
+          'balanced': 'Balanced',
+          'balanced_growth': 'Balanced-Growth',
+          'growth': 'Growth',
+          'aggressive': 'Aggressive'
+        };
+        
+        // Start with defaults
+        const baseData = getDefaultFormData(selectedMember);
+        
+        // Check if employment_income exists in the saved account
+        let employmentIncome: string;
+        if (kiwiSaverAccount.employment_income !== undefined && kiwiSaverAccount.employment_income !== null) {
+          console.log('Using saved custom employment_income:', kiwiSaverAccount.employment_income);
+          employmentIncome = String(kiwiSaverAccount.employment_income);
+        } else {
+          console.log('Using default annual_income:', selectedMember.annual_income);
+          employmentIncome = String(selectedMember.annual_income || 0);
+        }
+        
+        const loadedFormData = {
+          ...baseData,
+          employment_income: employmentIncome,
+          current_balance: String(kiwiSaverAccount.current_balance || 0),
+          provider_name: kiwiSaverAccount.provider_name || '',
+          risk_profile: riskProfileDisplayMap[kiwiSaverAccount.risk_profile] || 'Balanced',
+          contribution_rate: String(kiwiSaverAccount.contribution_rate || 3),
+          employer_contribution_rate: String(kiwiSaverAccount.employer_contribution_rate || 3),
+          voluntary_savings: String(kiwiSaverAccount.voluntary_contributions || 0),
+          maturity_age: String(kiwiSaverAccount.maturity_age || 65),
+          already_in_kiwisaver: kiwiSaverAccount.already_in_kiwisaver
+        };
+        
+        console.log('Setting form data to:', loadedFormData);
+        setFormData(loadedFormData);
+        setCurrentAccountId(kiwiSaverAccount.id || null);
+      } else {
+        console.log('No saved account data, using defaults');
+        const baseData = getDefaultFormData(selectedMember);
+        setFormData(baseData);
+        setCurrentAccountId(null);
+      }
+      
+      setMemberDataLoaded(true);
+      setFormModified(false); // Reset modified flag when loading
+    }
+  }, [selectedMember, kiwiSaverAccount, memberDataLoaded, accountLoading]);
+
+  // Effect to trigger initial calculation once data is loaded
+  useEffect(() => {
+    if (memberDataLoaded && selectedMember) {
+      console.log('Data loaded, triggering initial calculation for member:', selectedMember.id);
+      performCalculation();
+    }
+  }, [memberDataLoaded, selectedMember?.id]);
+
+  // Effect 2: Auto-save on form changes (debounced)
+  useEffect(() => {
+    if (!memberDataLoaded || !selectedMember) return;
+    
+    // Clear any existing timer
+    if (saveTimerRef) {
+      clearTimeout(saveTimerRef);
+    }
+    
+    // Only save if the form has been modified
+    if (formModified) {
+      console.log('Form data changed and modified, scheduling auto-save');
+      const timer = setTimeout(() => {
+        console.log('Executing auto-save');
+        saveFormData();
+      }, 1000); // Reduced delay for better UX
+      
+      setSaveTimerRef(timer);
+      
+      return () => {
+        clearTimeout(timer);
+        setSaveTimerRef(null);
+      };
+    }
+  }, [formData, memberDataLoaded, selectedMember, formModified]); // Include all dependencies
+
+  // Effect 3: Reset loaded flag when member changes
+  useEffect(() => {
+    if (selectedMember) {
+      console.log('Member changed to:', selectedMember.id, 'resetting loaded flag');
+      setMemberDataLoaded(false);
+      setProjectionData(null);
+      // Force refetch the account data for the new member
+      refetchKiwiSaverAccount();
+    }
+  }, [selectedMember?.id]);
+
+  // Helper functions
+  const prepareAccountData = (currentFormData?: typeof formData, currentMember?: MemberInfo): KiwiSaverAccountData => {
+    const member = currentMember || selectedMember;
+    const data = currentFormData || formData;
+    
+    if (!member) throw new Error('No member selected');
+
+    // Map risk profile to backend enum format
+    const riskProfileMap: { [key: string]: string } = {
+      'Conservative': 'conservative',
+      'Balanced': 'balanced',
+      'Balanced-Growth': 'balanced_growth',
+      'Growth': 'growth',
+      'Aggressive': 'aggressive'
+    };
+
+    // Get the current account ID for this member
+    const accountId = member.id === selectedMember?.id ? currentAccountId : undefined;
+
+    // Include employment_income - backend will handle setting to null if it matches annual_income
+    const employmentIncomeValue = Number(data.employment_income);
+    const annualIncomeValue = member.annual_income || 0;
+    
+    console.log('Preparing account data:', {
+      employmentIncome: employmentIncomeValue,
+      annualIncome: annualIncomeValue,
+      matches: employmentIncomeValue === annualIncomeValue
+    });
+
+    return {
+      ...(accountId && { id: accountId }),
+      client_id: clientId,
+      family_member_id: member.id,
+      provider_name: data.provider_name,
+      scheme_name: '',
+      current_balance: Number(data.current_balance),
+      contribution_rate: Number(data.contribution_rate),
+      employer_contribution_rate: Number(data.employer_contribution_rate),
+      voluntary_contributions: Number(data.voluntary_savings),
+      employment_income: employmentIncomeValue,  // Always send it, let backend decide
+      risk_profile: riskProfileMap[data.risk_profile] || 'balanced',
+      maturity_age: Number(data.maturity_age),
+      already_in_kiwisaver: data.already_in_kiwisaver
+    };
+  };
+
+  const saveFormData = async () => {
+    if (!selectedMember) return;
+    
+    const accountData = prepareAccountData();
+    saveAccountMutation.mutate(accountData);
+  };
+
+  const performCalculation = () => {
     if (!selectedMember) return;
 
     const totalIncome = formData.employed ? 
-      formData.employment_income + formData.bonus_or_other_income : 0;
+      Number(formData.employment_income) + Number(formData.bonus_or_other_income) : 0;
+
+    console.log('Performing calculation for member:', selectedMember.id);
 
     calculateProjection.mutate({
       memberId: selectedMember.id,
       data: {
         employment_income: totalIncome,
-        marginal_tax_rate: formData.marginal_tax_rate,
-        voluntary_savings: formData.voluntary_savings,
-        current_balance: formData.current_balance,
+        marginal_tax_rate: Number(formData.marginal_tax_rate),
+        voluntary_savings: Number(formData.voluntary_savings),
+        current_balance: Number(formData.current_balance),
         provider_name: formData.provider_name,
         risk_profile: formData.risk_profile,
-        contribution_rate: formData.contribution_rate,
-        employer_contribution_rate: formData.employed ? formData.employer_contribution_rate : 0,
-        maturity_age: formData.maturity_age,
+        contribution_rate: Number(formData.contribution_rate),
+        employer_contribution_rate: formData.employed ? Number(formData.employer_contribution_rate) : 0,
+        maturity_age: Number(formData.maturity_age),
         already_in_kiwisaver: formData.already_in_kiwisaver
       }
     });
+  };
+
+  const handleMemberChange = async (member: MemberInfo) => {
+    console.log('Switching to member:', member.id);
+    
+    // Clear any pending auto-save timer
+    if (saveTimerRef) {
+      clearTimeout(saveTimerRef);
+      setSaveTimerRef(null);
+    }
+    
+    // Save current member's data if it's been modified
+    if (memberDataLoaded && selectedMember && selectedMember.id !== member.id) {
+      if (formModified) {
+        console.log('Saving current member data before switch', {
+          currentMember: selectedMember.id,
+          newMember: member.id,
+          formData
+        });
+        
+        // Use mutateAsync to wait for the save to complete
+        try {
+          const accountData = prepareAccountData(formData, selectedMember);
+          console.log('Saving account data before switch:', accountData);
+          console.log('Employment income being saved:', accountData.employment_income);
+          const response = await saveAccountMutation.mutateAsync(accountData);
+          console.log('Save completed successfully', response.data);
+          
+          // Ensure the cache is updated before switching
+          queryClient.setQueryData(
+            ['clients', clientId, 'family-members', selectedMember.id, 'kiwisaver-account'],
+            response.data
+          );
+          
+          // Invalidate to ensure fresh data
+          await queryClient.invalidateQueries(['clients', clientId, 'family-members']);
+          
+          // Small delay to ensure everything is synced
+          await new Promise(resolve => setTimeout(resolve, 100));
+        } catch (error) {
+          console.error('Error saving before switch:', error);
+        }
+      }
+    }
+    
+    // Switch to new member - this will trigger the load effect
+    setSelectedMember(member);
+  };
+
+  const updateFormData = (updates: Partial<typeof formData>) => {
+    console.log('Updating form data:', updates);
+    setFormData(prev => ({ ...prev, ...updates }));
+    setFormModified(true); // Mark as modified when user changes data
   };
 
   const formatCurrency = (amount: number) => {
@@ -305,7 +653,72 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
     }).format(amount);
   };
 
-  if (isLoading) {
+  // Print handler
+  const handlePrint = () => {
+    if (!selectedMember || !projectionData || !clientDetails) return;
+
+    // Create a new window for printing
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('Please allow pop-ups to print the report');
+      return;
+    }
+
+    // Create the print document
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>KiwiSaver Projection - ${selectedMember.first_name} ${selectedMember.last_name}</title>
+          <meta charset="utf-8">
+          <style>
+            @media print {
+              @page {
+                size: A4;
+                margin: 0;
+              }
+            }
+            body {
+              margin: 0;
+              padding: 0;
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            }
+          </style>
+        </head>
+        <body>
+          <div id="print-root"></div>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+
+    // Render the print component
+    const printRoot = printWindow.document.getElementById('print-root');
+    if (printRoot) {
+      const root = createRoot(printRoot);
+      root.render(
+        <KiwiSaverPrint
+          clientName={clientDetails.full_name}
+          selectedMember={selectedMember}
+          formData={formData}
+          projectionData={projectionData}
+          currentDate={new Date()}
+        />
+      );
+
+      // Wait for render and print
+      setTimeout(() => {
+        printWindow.print();
+        // Close window after print dialog
+        printWindow.onafterprint = () => {
+          printWindow.close();
+        };
+      }, 500);
+    }
+  };
+
+  // Loading states
+  if (familyMembersLoading) {
     return <div>Loading KiwiSaver information...</div>;
   }
 
@@ -321,7 +734,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
         border: '1px solid #f1f5f9'
       }}>
-        <div style={{ fontSize: '64px', marginBottom: '24px' }}>🇳🇿</div>
+        <div style={{ fontSize: '64px', marginBottom: '24px' }}>🥝</div>
         <h3 style={{ fontSize: '24px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
           No KiwiSaver Members
         </h3>
@@ -354,104 +767,60 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
             marginRight: '16px',
             fontSize: '24px'
           }}>
-            🇳🇿
+            🥝
           </div>
           <div>
             <h2 style={{
               fontSize: '24px',
               fontWeight: '700',
-              margin: '0 0 4px 0',
+              marginBottom: '4px',
               color: '#1f2937'
             }}>
               KiwiSaver Planner
             </h2>
-            <p style={{
-              fontSize: '16px',
-              color: '#6b7280',
-              margin: 0
-            }}>
-              Project your KiwiSaver growth to retirement
+            <p style={{ color: '#6b7280', fontSize: '16px' }}>
+              Plan and project KiwiSaver growth for your family
             </p>
           </div>
         </div>
 
         {/* Member Selection */}
-        <div style={{ marginBottom: '24px' }}>
+        <div style={{ marginBottom: '20px' }}>
           <label style={{
+            display: 'block',
             fontSize: '14px',
             fontWeight: '600',
-            color: '#1f2937',
-            display: 'block',
-            marginBottom: '12px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px'
+            color: '#374151',
+            marginBottom: '8px'
           }}>
             Select Family Member
           </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             {kiwiSaverMembers.map((member: MemberInfo) => (
-              <label
+              <button
                 key={member.id}
+                onClick={() => handleMemberChange(member)}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '16px',
-                  backgroundColor: selectedMember?.id === member.id ? '#dbeafe' : 'white',
+                  padding: '12px 20px',
+                  borderRadius: '8px',
                   border: selectedMember?.id === member.id ? '2px solid #3b82f6' : '2px solid #e5e7eb',
-                  borderRadius: '12px',
+                  backgroundColor: selectedMember?.id === member.id ? '#eff6ff' : 'white',
+                  color: selectedMember?.id === member.id ? '#1d4ed8' : '#374151',
+                  fontSize: '14px',
+                  fontWeight: '500',
                   cursor: 'pointer',
                   transition: 'all 0.2s ease'
                 }}
-                onMouseEnter={(e) => {
-                  if (selectedMember?.id !== member.id) {
-                    e.currentTarget.style.borderColor = '#9ca3af';
-                    e.currentTarget.style.backgroundColor = '#f9fafb';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (selectedMember?.id !== member.id) {
-                    e.currentTarget.style.borderColor = '#e5e7eb';
-                    e.currentTarget.style.backgroundColor = 'white';
-                  }
-                }}
               >
-                <input
-                  type="radio"
-                  name="selected_member"
-                  value={member.id}
-                  checked={selectedMember?.id === member.id}
-                  onChange={() => {
-                    setSelectedMember(member);
-                    setFormData(prev => ({
-                      ...prev,
-                      employment_income: member.annual_income || 0,
-                      contribution_rate: member.kiwisaver_contribution_rate || 3,
-                      employed: member.employment_status === 'employed' || member.employment_status === 'self_employed'
-                    }));
-                  }}
-                  style={{ display: 'none' }}
-                />
-                <div style={{ marginRight: '12px', fontSize: '20px' }}>👤</div>
-                <div>
-                  <div style={{ 
-                    fontSize: '15px', 
-                    fontWeight: '600',
-                    color: selectedMember?.id === member.id ? '#3b82f6' : '#1f2937'
-                  }}>
-                    {member.first_name} {member.last_name}
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#6b7280' }}>
-                    {member.kiwisaver_contribution_rate}% contribution rate
-                  </div>
-                </div>
-              </label>
+                {member.first_name} {member.last_name}
+              </button>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Input Form */}
-      {selectedMember && (
+      {/* Form */}
+      {selectedMember && memberDataLoaded && (
         <div style={{
           backgroundColor: 'white',
           borderRadius: '16px',
@@ -462,533 +831,296 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
           <h3 style={{
             fontSize: '18px',
             fontWeight: '600',
-            marginBottom: '20px',
-            color: '#1f2937',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
+            marginBottom: '24px',
+            color: '#1f2937'
           }}>
-            📊 KiwiSaver Account Details
+            {selectedMember.first_name}'s KiwiSaver Details
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '24px', marginBottom: '32px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
             <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                marginBottom: '8px'
-              }}>
-                <input
-                  type="checkbox"
-                  checked={formData.already_in_kiwisaver}
-                  onChange={(e) => setFormData({ ...formData, already_in_kiwisaver: e.target.checked })}
+              <FormField
+                label="Employment Income"
+                name="employment_income"
+                type="number"
+                value={formData.employment_income}
+                onChange={(e) => updateFormData({ employment_income: e.target.value })}
+                icon="💼"
+                helpText={Number(formData.employment_income) !== (selectedMember?.annual_income || 0) ? 
+                  `Custom value (default: $${(selectedMember?.annual_income || 0).toLocaleString()})` : 
+                  'Using default from family member profile'}
+              />
+              {Number(formData.employment_income) !== (selectedMember?.annual_income || 0) && (
+                <button
+                  onClick={() => updateFormData({ employment_income: String(selectedMember?.annual_income || 0) })}
                   style={{
-                    width: '18px',
-                    height: '18px',
-                    cursor: 'pointer'
+                    marginTop: '8px',
+                    padding: '6px 12px',
+                    fontSize: '12px',
+                    color: '#3b82f6',
+                    backgroundColor: 'transparent',
+                    border: '1px solid #3b82f6',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
                   }}
-                />
-                Already in KiwiSaver?
-              </label>
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.backgroundColor = '#eff6ff';
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }}
+                >
+                  Reset to default
+                </button>
+              )}
             </div>
 
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Initial / Current Balance
-              </label>
-              <input
-                type="number"
-                value={formData.current_balance || ''}
-                onChange={(e) => setFormData({ ...formData, current_balance: parseFloat(e.target.value) || 0 })}
-                disabled={!formData.already_in_kiwisaver}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  opacity: !formData.already_in_kiwisaver ? 0.5 : 1,
-                  cursor: !formData.already_in_kiwisaver ? 'not-allowed' : 'text'
-                }}
-                onFocus={(e) => formData.already_in_kiwisaver && (e.target.style.borderColor = '#3b82f6')}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
+            <FormField
+              label="Initial / Current Balance"
+              name="current_balance"
+              type="number"
+              value={formData.current_balance}
+              onChange={(e) => updateFormData({ current_balance: e.target.value })}
+              icon="💰"
+            />
 
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Advised Provider / Fund
-              </label>
-              <input
-                type="text"
-                value={formData.provider_name}
-                onChange={(e) => setFormData({ ...formData, provider_name: e.target.value })}
-                placeholder="e.g. Simplicity Growth"
-                disabled={!formData.already_in_kiwisaver}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  opacity: !formData.already_in_kiwisaver ? 0.5 : 1,
-                  cursor: !formData.already_in_kiwisaver ? 'not-allowed' : 'text'
-                }}
-                onFocus={(e) => formData.already_in_kiwisaver && (e.target.style.borderColor = '#3b82f6')}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
+            <FormField
+              label="Contribution Rate (%)"
+              name="contribution_rate"
+              type="number"
+              value={formData.contribution_rate}
+              onChange={(e) => updateFormData({ contribution_rate: e.target.value })}
+              icon="📈"
+            />
 
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Risk To Use
-              </label>
-              <select
-                value={formData.risk_profile}
-                onChange={(e) => setFormData({ ...formData, risk_profile: e.target.value })}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  cursor: 'pointer',
-                  backgroundColor: 'white'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              >
-                <option value="Conservative">Conservative</option>
-                <option value="Balanced">Balanced</option>
-                <option value="Balanced-Growth">Balanced-Growth</option>
-                <option value="Growth">Growth</option>
-                <option value="Aggressive">Aggressive</option>
-              </select>
-            </div>
+            <FormField
+              label="Employer Contribution Rate (%)"
+              name="employer_contribution_rate"
+              type="number"
+              value={formData.employer_contribution_rate}
+              onChange={(e) => updateFormData({ employer_contribution_rate: e.target.value })}
+              disabled={!formData.employed}
+              icon="🏢"
+            />
+
+            <FormField
+              label="Voluntary Savings"
+              name="voluntary_savings"
+              type="number"
+              value={formData.voluntary_savings}
+              onChange={(e) => updateFormData({ voluntary_savings: e.target.value })}
+              icon="💸"
+            />
+
+            <FormField
+              label="Risk Profile"
+              name="risk_profile"
+              type="select"
+              value={formData.risk_profile}
+              onChange={(e) => updateFormData({ risk_profile: e.target.value })}
+              icon="⚖️"
+            >
+              <option value="Conservative">Conservative</option>
+              <option value="Balanced">Balanced</option>
+              <option value="Balanced-Growth">Balanced-Growth</option>
+              <option value="Growth">Growth</option>
+              <option value="Aggressive">Aggressive</option>
+            </FormField>
+
+            <FormField
+              label="Provider/Fund"
+              name="provider_name"
+              type="text"
+              value={formData.provider_name}
+              onChange={(e) => updateFormData({ provider_name: e.target.value })}
+              placeholder="e.g. ANZ KiwiSaver"
+              icon="🏦"
+            />
+
+            <FormField
+              label="Maturity Age"
+              name="maturity_age"
+              type="number"
+              value={formData.maturity_age}
+              onChange={(e) => updateFormData({ maturity_age: e.target.value })}
+              icon="🎂"
+            />
           </div>
 
-          <h3 style={{
-            fontSize: '18px',
-            fontWeight: '600',
-            marginBottom: '20px',
-            color: '#1f2937',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            💼 Employment & Income
-          </h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '24px', marginBottom: '32px' }}>
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Employed?
-              </label>
-              <select
-                value={formData.employed ? 'yes' : 'no'}
-                onChange={(e) => setFormData({ ...formData, employed: e.target.value === 'yes' })}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  cursor: 'pointer',
-                  backgroundColor: 'white'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              >
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
-              </select>
-            </div>
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Employment Income - Main Job
-              </label>
+          <div style={{ marginTop: '20px', display: 'flex', gap: '16px', alignItems: 'center' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               <input
-                type="number"
-                value={formData.employment_income || ''}
-                onChange={(e) => setFormData({ ...formData, employment_income: parseFloat(e.target.value) || 0 })}
-                disabled={!formData.employed}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  opacity: !formData.employed ? 0.5 : 1,
-                  cursor: !formData.employed ? 'not-allowed' : 'text'
-                }}
-                onFocus={(e) => formData.employed && (e.target.style.borderColor = '#3b82f6')}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
+                type="checkbox"
+                checked={formData.already_in_kiwisaver}
+                onChange={(e) => updateFormData({ already_in_kiwisaver: e.target.checked })}
+                style={{ transform: 'scale(1.2)' }}
               />
-            </div>
+              <span style={{ fontSize: '14px', color: '#374151' }}>Already in KiwiSaver</span>
+            </label>
 
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Employment Income - Bonus or Other Job
-              </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               <input
-                type="number"
-                value={formData.bonus_or_other_income || ''}
-                onChange={(e) => setFormData({ ...formData, bonus_or_other_income: parseFloat(e.target.value) || 0 })}
-                disabled={!formData.employed}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  opacity: !formData.employed ? 0.5 : 1,
-                  cursor: !formData.employed ? 'not-allowed' : 'text'
-                }}
-                onFocus={(e) => formData.employed && (e.target.style.borderColor = '#3b82f6')}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
+                type="checkbox"
+                checked={formData.employed}
+                onChange={(e) => updateFormData({ employed: e.target.checked })}
+                style={{ transform: 'scale(1.2)' }}
               />
-            </div>
-
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Marginal Tax Rate (%)
-              </label>
-              <input
-                type="number"
-                value={formData.marginal_tax_rate || ''}
-                onChange={(e) => setFormData({ ...formData, marginal_tax_rate: parseFloat(e.target.value) || 0 })}
-                placeholder="30"
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
-
+              <span style={{ fontSize: '14px', color: '#374151' }}>Currently Employed</span>
+            </label>
           </div>
-
-          <h3 style={{
-            fontSize: '18px',
-            fontWeight: '600',
-            marginBottom: '20px',
-            color: '#1f2937',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            💰 Contribution Settings
-          </h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '24px', marginBottom: '24px' }}>
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Contribution Rate (%)
-              </label>
-              <input
-                type="number"
-                value={formData.contribution_rate || ''}
-                onChange={(e) => setFormData({ ...formData, contribution_rate: parseFloat(e.target.value) || 3 })}
-                min="3"
-                max="10"
-                step="0.5"
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
-
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Employer Contribution Rate (%)
-              </label>
-              <input
-                type="number"
-                value={formData.employer_contribution_rate || ''}
-                onChange={(e) => setFormData({ ...formData, employer_contribution_rate: parseFloat(e.target.value) || 3 })}
-                min="0"
-                max="10"
-                step="0.5"
-                disabled={!formData.employed}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
-                  opacity: !formData.employed ? 0.5 : 1,
-                  cursor: !formData.employed ? 'not-allowed' : 'text'
-                }}
-                onFocus={(e) => formData.employed && (e.target.style.borderColor = '#3b82f6')}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
-
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Annual Voluntary Contributions
-              </label>
-              <input
-                type="number"
-                value={formData.voluntary_savings || ''}
-                onChange={(e) => setFormData({ ...formData, voluntary_savings: parseFloat(e.target.value) || 0 })}
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
-
-            <div>
-              <label style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#1f2937',
-                display: 'block',
-                marginBottom: '8px'
-              }}>
-                Matures at Age
-              </label>
-              <input
-                type="number"
-                value={formData.maturity_age || ''}
-                onChange={(e) => setFormData({ ...formData, maturity_age: parseFloat(e.target.value) || 65 })}
-                min="50"
-                max="75"
-                style={{
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  padding: '12px 16px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease'
-                }}
-                onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                onBlur={(e) => e.target.style.borderColor = '#e5e7eb'}
-              />
-            </div>
-          </div>
-
-          <button
-            onClick={handleCalculate}
-            disabled={calculateProjection.isPending}
-            style={{
-              padding: '16px 32px',
-              fontSize: '16px',
-              fontWeight: '600',
-              color: 'white',
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-              border: 'none',
-              borderRadius: '12px',
-              cursor: calculateProjection.isPending ? 'not-allowed' : 'pointer',
-              transition: 'all 0.3s ease',
-              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.3)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              opacity: calculateProjection.isPending ? 0.7 : 1
-            }}
-            onMouseEnter={(e) => {
-              if (!calculateProjection.isPending) {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.boxShadow = '0 8px 24px rgba(16, 185, 129, 0.4)';
-              }
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 16px rgba(16, 185, 129, 0.3)';
-            }}
-          >
-            {calculateProjection.isPending ? '⏳ Calculating...' : '🧮 Calculate Projection'}
-          </button>
         </div>
       )}
 
       {/* Results */}
-      {projectionData && (
+      {projectionData ? (
         <>
           {/* Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+            gap: '16px',
+            marginBottom: '24px'
+          }}>
             <div style={{
-              backgroundColor: '#dcfce7',
-              borderRadius: '16px',
+              backgroundColor: 'white',
+              borderRadius: '12px',
               padding: '24px',
-              border: '2px solid #bbf7d0'
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #f1f5f9',
+              textAlign: 'center'
             }}>
-              <h4 style={{ fontSize: '14px', fontWeight: '600', color: '#166534', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Target Scenario
-              </h4>
-              <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#059669', marginBottom: '4px' }}>
+              <h4 style={{ fontSize: '14px', color: '#6b7280', marginBottom: '8px' }}>Target Projection</h4>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#3b82f6' }}>
                 {formatCurrency(projectionData.projections.final_target)}
-              </div>
-              <div style={{ fontSize: '13px', color: '#059669' }}>
-                {formatCurrency(projectionData.projections.final_target_today)} in today's dollars
-              </div>
+              </p>
+              <p style={{ fontSize: '12px', color: '#6b7280' }}>Expected growth scenario</p>
             </div>
 
             <div style={{
-              backgroundColor: '#fef2f2',
-              borderRadius: '16px',
+              backgroundColor: 'white',
+              borderRadius: '12px',
               padding: '24px',
-              border: '2px solid #fecaca'
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #f1f5f9',
+              textAlign: 'center'
             }}>
-              <h4 style={{ fontSize: '14px', fontWeight: '600', color: '#991b1b', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Conservative Scenario
-              </h4>
-              <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#dc2626', marginBottom: '4px' }}>
+              <h4 style={{ fontSize: '14px', color: '#6b7280', marginBottom: '8px' }}>Conservative Projection</h4>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#ef4444' }}>
                 {formatCurrency(projectionData.projections.final_low)}
-              </div>
-              <div style={{ fontSize: '13px', color: '#dc2626' }}>
-                {formatCurrency(projectionData.projections.final_low_today)} in today's dollars
-              </div>
+              </p>
+              <p style={{ fontSize: '12px', color: '#6b7280' }}>Low returns scenario</p>
             </div>
 
             <div style={{
-              backgroundColor: '#fef3c7',
-              borderRadius: '16px',
+              backgroundColor: 'white',
+              borderRadius: '12px',
               padding: '24px',
-              border: '2px solid #fed7aa'
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #f1f5f9',
+              textAlign: 'center'
             }}>
-              <h4 style={{ fontSize: '14px', fontWeight: '600', color: '#92400e', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Your Contributions
-              </h4>
-              <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#d97706', marginBottom: '8px' }}>
-                {formatCurrency(projectionData.projections.total_member_contributions)}
-              </div>
-              <div style={{ fontSize: '12px', color: '#92400e', marginBottom: '4px' }}>
-                + {formatCurrency(projectionData.projections.total_employer_contributions)} employer
-              </div>
-              <div style={{ fontSize: '12px', color: '#92400e' }}>
-                + {formatCurrency(projectionData.projections.total_tax_credits)} tax credits
-              </div>
+              <h4 style={{ fontSize: '14px', color: '#6b7280', marginBottom: '8px' }}>Total Contributions</h4>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#4f46e5' }}>
+                {formatCurrency(projectionData.projections.total_member_contributions + projectionData.projections.total_employer_contributions)}
+              </p>
+              <p style={{ fontSize: '12px', color: '#6b7280' }}>You + Employer + Govt</p>
             </div>
           </div>
 
           {/* Chart */}
           <KiwiSaverChart data={projectionData.chart_data} />
+          
+          {/* Print Button */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'center',
+            marginTop: '24px'
+          }}>
+            <button
+              onClick={handlePrint}
+              style={{
+                backgroundColor: '#3b82f6',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '12px 24px',
+                fontSize: '14px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                transition: 'all 0.2s ease',
+                boxShadow: '0 2px 8px rgba(59, 130, 246, 0.3)'
+              }}
+              onMouseOver={(e) => {
+                e.currentTarget.style.backgroundColor = '#2563eb';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.4)';
+              }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.backgroundColor = '#3b82f6';
+                e.currentTarget.style.boxShadow = '0 2px 8px rgba(59, 130, 246, 0.3)';
+              }}
+            >
+              <span style={{ fontSize: '16px' }}>🖨️</span>
+              Print Report
+            </button>
+          </div>
         </>
+      ) : (
+        !calculateProjection.isPending && memberDataLoaded && (
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '16px',
+            padding: '48px',
+            textAlign: 'center',
+            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+            border: '1px solid #f1f5f9'
+          }}>
+            <div style={{ fontSize: '48px', marginBottom: '16px' }}>📊</div>
+            <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '8px' }}>
+              No Projection Available
+            </h3>
+            <p style={{ color: '#6b7280', marginBottom: '16px' }}>
+              Complete the form above to see your KiwiSaver projection
+            </p>
+            <button
+              onClick={performCalculation}
+              style={{
+                backgroundColor: '#3b82f6',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '12px 24px',
+                fontSize: '14px',
+                fontWeight: '600',
+                cursor: 'pointer'
+              }}
+            >
+              Calculate Now
+            </button>
+          </div>
+        )
+      )}
+      
+      {calculateProjection.isPending && (
+        <div style={{
+          backgroundColor: 'white',
+          borderRadius: '16px',
+          padding: '48px',
+          textAlign: 'center',
+          boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+          border: '1px solid #f1f5f9'
+        }}>
+          <div style={{ fontSize: '48px', marginBottom: '16px' }}>⏳</div>
+          <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '8px' }}>
+            Calculating Projection...
+          </h3>
+          <p style={{ color: '#6b7280' }}>
+            Please wait while we calculate your KiwiSaver projection
+          </p>
+        </div>
       )}
     </div>
   );

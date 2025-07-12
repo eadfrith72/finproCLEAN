@@ -34,21 +34,20 @@ export default function ClientList() {
           className="btn btn-primary"
           onClick={() => navigate('/clients/new')}
           style={{
-            background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+            background: '#4f46e5',
             border: 'none',
-            padding: '12px 24px',
+            padding: '10px 20px',
             borderRadius: '8px',
-            fontSize: '16px',
-            fontWeight: '600',
+            fontSize: '14px',
+            fontWeight: '500',
             color: 'white',
             cursor: 'pointer',
-            transition: 'transform 0.2s ease',
-            boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
+            transition: 'all 0.2s ease'
           }}
-          onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-2px)'}
-          onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}
+          onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+          onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
         >
-          ✨ Add New Client
+          + Add New Client
         </button>
       </div>
       
@@ -87,14 +86,14 @@ export default function ClientList() {
                   width: '56px',
                   height: '56px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  background: '#4f46e5',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   marginRight: '16px',
                   fontSize: '24px'
                 }}>
-                  🏠
+                  👨‍👩‍👧‍👦
                 </div>
                 <div style={{ flex: 1 }}>
                   <h3 style={{ 
@@ -138,7 +137,7 @@ export default function ClientList() {
                     fontSize: '14px',
                     color: '#6b7280'
                   }}>
-                    <span style={{ marginRight: '8px' }}>📧</span>
+                    <span style={{ marginRight: '8px' }}>✉️</span>
                     {client.email}
                   </div>
                 )}
@@ -173,8 +172,8 @@ export default function ClientList() {
                     transition: 'all 0.2s ease'
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#3b82f6';
-                    e.currentTarget.style.color = '#3b82f6';
+                    e.currentTarget.style.borderColor = '#4f46e5';
+                    e.currentTarget.style.color = '#4f46e5';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.borderColor = '#e5e7eb';
@@ -196,14 +195,14 @@ export default function ClientList() {
                     fontSize: '14px',
                     fontWeight: '500',
                     color: 'white',
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    background: '#059669',
                     cursor: 'pointer',
-                    transition: 'transform 0.2s ease'
+                    transition: 'all 0.2s ease'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.02)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
                 >
-                  📊 Retirement
+                  📈 Planning
                 </button>
               </div>
             </div>
@@ -218,7 +217,7 @@ export default function ClientList() {
           boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
           border: '1px solid #f1f5f9'
         }}>
-          <div style={{ fontSize: '64px', marginBottom: '24px' }}>🏠</div>
+          <div style={{ fontSize: '64px', marginBottom: '24px' }}>👨‍👩‍👧‍👦</div>
           <h3 style={{ fontSize: '24px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
             No clients yet
           </h3>
@@ -229,21 +228,20 @@ export default function ClientList() {
           <button
             onClick={() => navigate('/clients/new')}
             style={{
-              background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+              background: '#4f46e5',
               border: 'none',
               padding: '16px 32px',
               borderRadius: '8px',
               fontSize: '16px',
-              fontWeight: '600',
+              fontWeight: '500',
               color: 'white',
               cursor: 'pointer',
-              transition: 'transform 0.2s ease',
-              boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
+              transition: 'all 0.2s ease'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-2px)'}
-            onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}
+            onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+            onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
           >
-            ✨ Create Your First Client
+            Create Your First Client
           </button>
         </div>
       )}
