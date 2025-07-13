@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
-import axios from 'axios';
+import { apiClient } from '../api/client';
 
 interface Client {
   id: number;
@@ -27,10 +27,7 @@ export default function UserDashboard() {
   const { data: clients, isLoading } = useQuery({
     queryKey: ['user-clients'],
     queryFn: async () => {
-      const token = localStorage.getItem('auth_token');
-      const response = await axios.get('http://localhost:8002/api/clients/', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await apiClient.get('/clients/');
       return response.data;
     }
   });

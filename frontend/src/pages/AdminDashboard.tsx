@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
-import axios from 'axios';
+import { apiClient } from '../api/client';
+import { useEffect } from 'react';
 
 interface DashboardCard {
   title: string;
@@ -14,33 +15,77 @@ interface DashboardCard {
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  
+  useEffect(() => {
+    console.log('AdminDashboard mounted, user:', user, 'token:', token ? 'present' : 'missing');
+  }, [user, token]);
   
   // Fetch statistics
-  const { data: stats } = useQuery({
+  const { data: stats, error, isLoading, isError } = useQuery({
     queryKey: ['dashboard-stats'],
+    enabled: !!user && !!token, // Only run when both user and token are available
+    staleTime: 0, // Force fresh fetch
+    retry: 1,
     queryFn: async () => {
-      const token = localStorage.getItem('auth_token');
-      const headers = { Authorization: `Bearer ${token}` };
-      
-      const [clients, staff] = await Promise.all([
-        axios.get('http://localhost:8002/api/clients/', { headers }),
-        axios.get('http://localhost:8002/api/staff/', { headers })
-      ]);
-      
-      return {
-        clientCount: clients.data.length,
-        staffCount: staff.data.length
-      };
+      console.log('Fetching dashboard stats...');
+      try {
+        const [clients, staff, riskProfiles] = await Promise.all([
+          apiClient.get('/clients/'),
+          apiClient.get('/staff/'),
+          apiClient.get('/risk/profiles')
+        ]);
+        
+        console.log('Dashboard API responses:', {
+          clients: clients.data,
+          clientsLength: Array.isArray(clients.data) ? clients.data.length : 'Not an array',
+          staff: staff.data,
+          staffLength: Array.isArray(staff.data) ? staff.data.length : 'Not an array',
+          riskProfiles: riskProfiles.data,
+          riskProfilesLength: Array.isArray(riskProfiles.data) ? riskProfiles.data.length : 'Not an array'
+        });
+        
+        // Handle different possible response structures
+        const clientData = Array.isArray(clients.data) ? clients.data : (clients.data?.items || clients.data?.results || []);
+        const staffData = Array.isArray(staff.data) ? staff.data : (staff.data?.items || staff.data?.results || []);
+        const riskProfileData = Array.isArray(riskProfiles.data) ? riskProfiles.data : (riskProfiles.data?.items || riskProfiles.data?.results || []);
+        
+        const result = {
+          clientCount: clientData.length,
+          staffCount: staffData.length,
+          riskProfileCount: riskProfileData.length,
+          firmStatus: 'active' // Default to active for now
+        };
+        
+        console.log('Returning stats:', result);
+        return result;
+      } catch (err) {
+        console.error('Error fetching dashboard stats:', err);
+        throw err;
+      }
     }
   });
+  
+  // Log query state
+  console.log('Dashboard query state:', {
+    isLoading,
+    isError,
+    error,
+    stats,
+    hasToken: !!localStorage.getItem('auth_token')
+  });
+  
+  // Log any errors
+  if (error) {
+    console.error('Dashboard query error:', error);
+  }
 
   const clientCards: DashboardCard[] = [
     {
       title: 'Clients',
       description: 'Manage your client base and households',
       icon: '👨‍👩‍👧‍👦',
-      color: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
+      color: 'linear-gradient(135deg, #33b531 0%, #28a428 100%)',
       link: '/clients',
       stats: stats?.clientCount?.toString()
     },
@@ -48,15 +93,8 @@ export default function AdminDashboard() {
       title: 'Risk Assessments',
       description: 'Configure risk profiles and questionnaires',
       icon: '📋',
-      color: 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)',
+      color: 'linear-gradient(135deg, #527e8a 0%, #436b70 100%)',
       link: '/risk-profiles'
-    },
-    {
-      title: 'Retirement Planning',
-      description: 'Quick access to retirement projections',
-      icon: '📊',
-      color: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-      link: '/clients'
     }
   ];
 
@@ -65,14 +103,14 @@ export default function AdminDashboard() {
       title: 'Firm Settings',
       description: 'Business details and preferences',
       icon: '⚙️',
-      color: 'linear-gradient(135deg, #374151 0%, #1f2937 100%)',
+      color: 'linear-gradient(135deg, #73819a 0%, #62718a 100%)',
       link: '/settings'
     },
     {
       title: 'Staff Management',
       description: 'Manage team members and permissions',
       icon: '👥',
-      color: 'linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%)',
+      color: 'linear-gradient(135deg, #6e7f79 0%, #5d6e68 100%)',
       link: '/staff',
       stats: stats?.staffCount?.toString()
     }
@@ -83,49 +121,49 @@ export default function AdminDashboard() {
       title: 'Tax Rates',
       description: 'Configure personal income tax rates and brackets',
       icon: '📊',
-      color: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+      color: 'linear-gradient(135deg, #936e52 0%, #7f5d42 100%)',
       link: '/tax-rates'
     },
     {
-      title: 'Investment Returns',
-      description: 'Set default return assumptions by risk profile',
+      title: 'Risk Profiles',
+      description: 'Manage firm risk profiles and return assumptions',
       icon: '📈',
-      color: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-      link: '/settings?tab=returns'
+      color: 'linear-gradient(135deg, #63836e 0%, #52725d 100%)',
+      link: '/risk-profiles'
     },
     {
       title: 'KiwiSaver Defaults',
       description: 'Government contributions and default rates',
       icon: '🥝',
-      color: 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)',
+      color: 'linear-gradient(135deg, #657fa0 0%, #546e87 100%)',
       link: '/settings?tab=kiwisaver'
     },
     {
       title: 'Inflation & Economics',
       description: 'Economic assumptions for projections',
       icon: '📉',
-      color: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
+      color: 'linear-gradient(135deg, #a67457 0%, #926347 100%)',
       link: '/settings?tab=economics'
     },
     {
       title: 'Life Expectancy',
       description: 'Retirement age and longevity assumptions',
       icon: '⏰',
-      color: 'linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%)',
+      color: 'linear-gradient(135deg, #856b9e 0%, #745a8b 100%)',
       link: '/settings?tab=retirement'
     },
     {
       title: 'NZ Super Rates',
       description: 'Government pension amounts',
       icon: '🏛️',
-      color: 'linear-gradient(135deg, #374151 0%, #1f2937 100%)',
+      color: 'linear-gradient(135deg, #748391 0%, #637280 100%)',
       link: '/settings?tab=super'
     },
     {
       title: 'Compliance',
       description: 'Review requirements and documentation',
       icon: '✓',
-      color: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+      color: 'linear-gradient(135deg, #628369 0%, #517258 100%)',
       link: '/settings?tab=compliance'
     }
   ];
@@ -142,8 +180,8 @@ export default function AdminDashboard() {
       </h2>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-        gap: '20px'
+        gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+        gap: '14px'
       }}>
         {cards.map((card) => (
           <div
@@ -151,13 +189,13 @@ export default function AdminDashboard() {
             onClick={() => navigate(card.link)}
             style={{
               background: card.color,
-              borderRadius: '12px',
-              padding: '24px',
+              borderRadius: '10px',
+              padding: '14px',
               cursor: 'pointer',
               transition: 'all 0.3s ease',
               position: 'relative',
               overflow: 'hidden',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+              boxShadow: '0 3px 8px rgba(0, 0, 0, 0.08)',
               border: '1px solid rgba(255, 255, 255, 0.1)'
             }}
             onMouseEnter={(e) => {
@@ -171,24 +209,24 @@ export default function AdminDashboard() {
           >
             <div style={{ position: 'relative', zIndex: 1 }}>
               <div style={{ 
-                fontSize: '32px', 
-                marginBottom: '12px',
+                fontSize: '28px', 
+                marginBottom: '10px',
                 filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.1))'
               }}>
                 {card.icon}
               </div>
               <h3 style={{ 
-                fontSize: '18px', 
+                fontSize: '16px', 
                 fontWeight: '600', 
                 color: 'white',
-                marginBottom: '6px',
+                marginBottom: '4px',
                 textShadow: '0 1px 2px rgba(0,0,0,0.2)'
               }}>
                 {card.title}
                 {card.stats && (
                   <span style={{
                     marginLeft: '8px',
-                    fontSize: '20px',
+                    fontSize: '18px',
                     fontWeight: '700',
                     opacity: 0.9
                   }}>
@@ -197,9 +235,9 @@ export default function AdminDashboard() {
                 )}
               </h3>
               <p style={{ 
-                fontSize: '14px', 
+                fontSize: '13px', 
                 color: 'rgba(255, 255, 255, 0.85)',
-                lineHeight: '1.4',
+                lineHeight: '1.3',
                 textShadow: '0 1px 2px rgba(0,0,0,0.1)'
               }}>
                 {card.description}
@@ -226,19 +264,20 @@ export default function AdminDashboard() {
   return (
     <div style={{ 
       minHeight: '100vh',
-      background: '#f9fafb',
-      padding: '32px'
+      background: '#f7f8fb',
+      padding: '32px',
+      fontFamily: 'Raleway, sans-serif'
     }}>
       <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
         {/* Header */}
         <div style={{ marginBottom: '48px' }}>
           <h1 style={{ 
-            fontSize: '40px', 
+            fontSize: '32px', 
             fontWeight: '700', 
             color: '#1f2937',
             marginBottom: '8px'
           }}>
-            Welcome back, {user?.first_name} 👋
+            Welcome back, {user?.first_name}
           </h1>
           <p style={{ 
             fontSize: '18px', 
@@ -249,33 +288,53 @@ export default function AdminDashboard() {
         </div>
 
         {/* Quick Stats Banner */}
+        {isLoading && (
+          <div style={{
+            background: 'white',
+            borderRadius: '16px',
+            padding: '24px',
+            marginBottom: '40px',
+            textAlign: 'center',
+            color: '#6b7280',
+            maxWidth: '800px',
+            margin: '0 auto 40px auto'
+          }}>
+            Loading statistics...
+          </div>
+        )}
+        {!isLoading && (
         <div style={{
           background: 'white',
-          borderRadius: '20px',
-          padding: '32px',
-          marginBottom: '48px',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)',
+          borderRadius: '12px',
+          padding: '12px 20px',
+          marginBottom: '32px',
+          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '32px'
+          gridTemplateColumns: 'repeat(4, 1fr)',
+          gap: '20px',
+          maxWidth: '720px',
+          margin: '0 auto 32px auto'
         }}>
           <div>
-            <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '4px' }}>Active Clients</p>
-            <p style={{ fontSize: '32px', fontWeight: '700', color: '#1f2937' }}>{stats?.clientCount || 0}</p>
+            <p style={{ color: '#6b7280', fontSize: '11px', marginBottom: '1px' }}>Active Clients</p>
+            <p style={{ fontSize: '20px', fontWeight: '700', color: '#1f2937' }}>{stats?.clientCount || 0}</p>
           </div>
           <div>
-            <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '4px' }}>Team Members</p>
-            <p style={{ fontSize: '32px', fontWeight: '700', color: '#1f2937' }}>{stats?.staffCount || 0}</p>
+            <p style={{ color: '#6b7280', fontSize: '11px', marginBottom: '1px' }}>Team Members</p>
+            <p style={{ fontSize: '20px', fontWeight: '700', color: '#1f2937' }}>{stats?.staffCount || 0}</p>
           </div>
           <div>
-            <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '4px' }}>Risk Profiles</p>
-            <p style={{ fontSize: '32px', fontWeight: '700', color: '#1f2937' }}>4</p>
+            <p style={{ color: '#6b7280', fontSize: '11px', marginBottom: '1px' }}>Risk Profiles</p>
+            <p style={{ fontSize: '20px', fontWeight: '700', color: '#1f2937' }}>{stats?.riskProfileCount || 0}</p>
           </div>
           <div>
-            <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '4px' }}>Firm Status</p>
-            <p style={{ fontSize: '24px', fontWeight: '600', color: '#10b981' }}>✓ Active</p>
+            <p style={{ color: '#6b7280', fontSize: '11px', marginBottom: '1px' }}>Firm Status</p>
+            <p style={{ fontSize: '16px', fontWeight: '600', color: stats?.firmStatus?.toLowerCase() === 'active' ? '#10b981' : '#ef4444' }}>
+              {stats?.firmStatus?.toLowerCase() === 'active' ? '✓ Active' : '⚠ Inactive'}
+            </p>
           </div>
         </div>
+        )}
 
         {/* Client Management Section */}
         {renderCardGrid(clientCards, 'Client Management')}
@@ -285,73 +344,6 @@ export default function AdminDashboard() {
 
         {/* Financial Assumptions Section */}
         {renderCardGrid(assumptionCards, 'Financial Assumptions')}
-
-        {/* Quick Actions */}
-        <div style={{
-          background: 'white',
-          borderRadius: '20px',
-          padding: '32px',
-          marginTop: '48px',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)'
-        }}>
-          <h3 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '20px' }}>Quick Actions</h3>
-          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-            <button
-              onClick={() => navigate('/clients/new')}
-              style={{
-                background: '#4f46e5',
-                color: 'white',
-                border: 'none',
-                padding: '10px 20px',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
-              onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
-            >
-              + Add New Client
-            </button>
-            <button
-              onClick={() => navigate('/staff')}
-              style={{
-                background: '#059669',
-                color: 'white',
-                border: 'none',
-                padding: '10px 20px',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
-              onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
-            >
-              Invite Team Member
-            </button>
-            <button
-              onClick={() => navigate('/settings')}
-              style={{
-                background: '#6b7280',
-                color: 'white',
-                border: 'none',
-                padding: '10px 20px',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: '500',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = '#4b5563'}
-              onMouseLeave={(e) => e.currentTarget.style.background = '#6b7280'}
-            >
-              Configure Assumptions
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

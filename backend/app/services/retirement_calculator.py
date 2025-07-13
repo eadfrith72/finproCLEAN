@@ -588,11 +588,28 @@ class RetirementCalculator:
             retirement_income = 0
             retirement_expenses = 0
         
+        # Find retirement assets for all scenarios at the same retirement age
+        retirement_assets_low = 0
+        retirement_assets_high = 0
+        
+        # Get the retirement year index from target scenario
+        retirement_year_index = next((i for i, y in enumerate(yearly_projections) if y["is_retired"]), -1)
+        
+        if retirement_year_index >= 0:
+            # Get assets at retirement for each scenario
+            low_projections = scenarios.get("low", {}).get("yearly_projections", [])
+            if retirement_year_index < len(low_projections):
+                retirement_assets_low = low_projections[retirement_year_index]["total_assets"]
+            
+            high_projections = scenarios.get("high", {}).get("yearly_projections", [])
+            if retirement_year_index < len(high_projections):
+                retirement_assets_high = high_projections[retirement_year_index]["total_assets"]
+        
         return {
             "retirement_assets": {
-                "low": scenarios["low"]["yearly_projections"][0]["total_assets"] if scenarios["low"]["yearly_projections"] else 0,
+                "low": retirement_assets_low,
                 "target": retirement_assets,
-                "high": scenarios["high"]["yearly_projections"][0]["total_assets"] if scenarios["high"]["yearly_projections"] else 0
+                "high": retirement_assets_high
             },
             "years_funds_last": {
                 "low": scenarios["low"]["years_until_depletion"],

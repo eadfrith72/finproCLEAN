@@ -38,6 +38,10 @@ export default function FirmSettings() {
   const [saving, setSaving] = useState(false);
   const [firmDetails, setFirmDetails] = useState<FirmDetails | null>(null);
   const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  
+  // Check if user can edit settings
+  const canEditSettings = user?.role === 'super_admin' || user?.role === 'firm_admin' || user?.role === 'adviser';
 
   // Get tab from URL
   useEffect(() => {
@@ -57,8 +61,12 @@ export default function FirmSettings() {
     website: '',
     afsl_number: '',
     fsp_number: '',
-    description: ''
+    description: '',
+    logo_url: ''
   });
+
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   const [features, setFeatures] = useState({
     kiwisaver_enabled: true,
@@ -70,12 +78,6 @@ export default function FirmSettings() {
   });
 
 
-  const [returnSettings, setReturnSettings] = useState({
-    conservative: { low: 2.0, target: 4.0, high: 6.0 },
-    balanced: { low: 4.0, target: 6.0, high: 8.0 },
-    growth: { low: 5.0, target: 7.5, high: 10.0 },
-    aggressive: { low: 6.0, target: 9.0, high: 12.0 }
-  });
 
   const [kiwiSaverDefaults, setKiwiSaverDefaults] = useState({
     default_contribution_rate: 3.0,
@@ -130,7 +132,6 @@ export default function FirmSettings() {
   const tabs = [
     { id: 'basic', label: 'Basic Information', icon: '🏢' },
     { id: 'features', label: 'Features', icon: '⚡' },
-    { id: 'returns', label: 'Investment Returns', icon: '📈' },
     { id: 'kiwisaver', label: 'KiwiSaver Defaults', icon: '🇳🇿' },
     { id: 'economics', label: 'Economic Assumptions', icon: '📉' },
     { id: 'retirement', label: 'Retirement Settings', icon: '👴' },
@@ -144,7 +145,57 @@ export default function FirmSettings() {
 
   const fetchFirmDetails = async () => {
     try {
-      // For now, using mock data since the endpoint might not exist yet
+      const response = await axios.get(
+        'http://localhost:8002/api/firm/',
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      
+      const data = response.data;
+      
+      // Update basic info
+      setBasicInfo({
+        name: data.name || '',
+        trading_name: data.trading_name || '',
+        email: data.email || '',
+        phone: data.phone || '',
+        website: data.website || '',
+        afsl_number: data.afsl_number || '',
+        fsp_number: data.fsp_number || '',
+        description: data.description || '',
+        logo_url: data.logo_url || ''
+      });
+      
+      // Set logo preview if exists
+      if (data.logo_url) {
+        setLogoPreview(`http://localhost:8002${data.logo_url}`);
+      }
+      
+      // Update features
+      setFeatures(data.features || features);
+      
+      // Update settings
+      const settings = data.settings || {};
+      setKiwiSaverDefaults({
+        default_contribution_rate: settings.default_kiwisaver_contribution_rate || 3.0,
+        employer_contribution_rate: settings.default_employer_contribution_rate || 3.0,
+        max_contribution_rate: 10.0,
+        government_kick_start: 1000,
+        annual_tax_credit_max: 521.43,
+        tax_credit_rate: 50.0,
+        default_maturity_age: 65,
+        minimum_join_age: 18,
+        default_fees_percentage: settings.default_kiwisaver_fees || 1.0
+      });
+      
+      setEconomicSettings({
+        default_inflation_rate: settings.default_inflation_rate || 2.5,
+        wage_growth_rate: 3.0,
+        property_growth_rate: 4.0,
+        default_discount_rate: settings.default_discount_rate || 6.0,
+        emergency_fund_months: 3,
+        cash_reserve_percentage: 10.0
+      });
+      
       setLoading(false);
     } catch (error) {
       console.error('Error fetching firm details:', error);
@@ -152,13 +203,106 @@ export default function FirmSettings() {
     }
   };
 
+  const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml'];
+    if (!allowedTypes.includes(file.type)) {
+      alert('Please upload a PNG, JPG, JPEG, or SVG file.');
+      return;
+    }
+
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File size must be less than 5MB.');
+      return;
+    }
+
+    // Show preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setLogoPreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+
+    // Upload file
+    setUploadingLogo(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const response = await axios.post(
+        'http://localhost:8002/api/firm/upload-logo',
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data'
+          }
+        }
+      );
+
+      setBasicInfo({ ...basicInfo, logo_url: response.data.logo_url });
+      setSuccessMessage('Logo uploaded successfully!');
+      setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (error) {
+      console.error('Error uploading logo:', error);
+      alert('Failed to upload logo. Please try again.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
-    setSuccessMessage('Settings saved successfully!');
-    setTimeout(() => {
-      setSuccessMessage('');
+    
+    try {
+      // Save basic info
+      await axios.put(
+        'http://localhost:8002/api/firm/basic',
+        basicInfo,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      
+      // Save features
+      await axios.put(
+        'http://localhost:8002/api/firm/features',
+        features,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      
+      // Save settings
+      const settingsData = {
+        default_kiwisaver_contribution_rate: kiwiSaverDefaults.default_contribution_rate,
+        default_employer_contribution_rate: kiwiSaverDefaults.employer_contribution_rate,
+        default_kiwisaver_fees: kiwiSaverDefaults.default_fees_percentage,
+        default_inflation_rate: economicSettings.default_inflation_rate,
+        default_discount_rate: economicSettings.default_discount_rate
+      };
+      
+      await axios.put(
+        'http://localhost:8002/api/firm/settings',
+        settingsData,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      
+      setSuccessMessage('Settings saved successfully!');
+      setTimeout(() => {
+        setSuccessMessage('');
+      }, 3000);
+    } catch (error: any) {
+      console.error('Error saving settings:', error);
+      if (error.response?.status === 401) {
+        setErrorMessage('You do not have permission to edit firm settings. Only firm administrators can make changes.');
+      } else {
+        setErrorMessage('Failed to save settings. Please try again.');
+      }
+      setTimeout(() => setErrorMessage(''), 5000);
+    } finally {
       setSaving(false);
-    }, 3000);
+    }
   };
 
   if (loading) {
@@ -232,6 +376,16 @@ export default function FirmSettings() {
             }}>
               Configure your firm's business details, features, and financial assumptions
             </p>
+            {!canEditSettings && (
+              <p style={{
+                fontSize: '14px',
+                color: '#f59e0b',
+                marginTop: '8px',
+                fontWeight: '500'
+              }}>
+                ⚠️ View-only mode: You need firm administrator permissions to edit settings
+              </p>
+            )}
           </div>
           
           {successMessage && (
@@ -248,6 +402,23 @@ export default function FirmSettings() {
               animation: 'slideIn 0.3s ease'
             }}>
               ✅ {successMessage}
+            </div>
+          )}
+          
+          {errorMessage && (
+            <div style={{
+              backgroundColor: '#fee2e2',
+              color: '#991b1b',
+              padding: '12px 20px',
+              borderRadius: '12px',
+              fontSize: '14px',
+              fontWeight: '500',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              animation: 'slideIn 0.3s ease'
+            }}>
+              ❌ {errorMessage}
             </div>
           )}
         </div>
@@ -363,6 +534,88 @@ export default function FirmSettings() {
               </div>
             </div>
             
+            {/* Logo Upload Section */}
+            <div style={{
+              backgroundColor: '#f8fafc',
+              borderRadius: '12px',
+              padding: '24px',
+              marginBottom: '32px',
+              border: '1px solid #e2e8f0'
+            }}>
+              <h4 style={{
+                fontSize: '16px',
+                fontWeight: '600',
+                marginBottom: '16px',
+                color: '#1f2937'
+              }}>
+                Firm Logo
+              </h4>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+                {/* Logo Preview */}
+                <div style={{
+                  width: '120px',
+                  height: '120px',
+                  borderRadius: '12px',
+                  border: '2px dashed #cbd5e0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  backgroundColor: '#ffffff'
+                }}>
+                  {logoPreview ? (
+                    <img 
+                      src={logoPreview} 
+                      alt="Firm logo" 
+                      style={{ 
+                        maxWidth: '100%', 
+                        maxHeight: '100%',
+                        objectFit: 'contain'
+                      }} 
+                    />
+                  ) : (
+                    <div style={{ textAlign: 'center', color: '#a0aec0' }}>
+                      <div style={{ fontSize: '32px', marginBottom: '8px' }}>📷</div>
+                      <div style={{ fontSize: '12px' }}>No logo uploaded</div>
+                    </div>
+                  )}
+                </div>
+                
+                {/* Upload Controls */}
+                <div style={{ flex: 1 }}>
+                  <input
+                    type="file"
+                    id="logo-upload"
+                    accept="image/png,image/jpeg,image/jpg,image/svg+xml"
+                    onChange={handleLogoUpload}
+                    style={{ display: 'none' }}
+                  />
+                  <label
+                    htmlFor="logo-upload"
+                    style={{
+                      display: 'inline-block',
+                      padding: '10px 20px',
+                      backgroundColor: uploadingLogo ? '#e2e8f0' : '#4f46e5',
+                      color: uploadingLogo ? '#718096' : '#ffffff',
+                      borderRadius: '8px',
+                      cursor: uploadingLogo ? 'not-allowed' : 'pointer',
+                      fontSize: '14px',
+                      fontWeight: '600',
+                      transition: 'all 0.2s',
+                      marginBottom: '12px'
+                    }}
+                  >
+                    {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                  </label>
+                  <div style={{ fontSize: '13px', color: '#718096', lineHeight: '1.5' }}>
+                    <div>Accepted formats: PNG, JPG, JPEG, SVG</div>
+                    <div>Maximum file size: 5MB</div>
+                    <div>Recommended: Square logo, at least 200x200px</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
               <FormField
                 label="Firm Name"
@@ -552,163 +805,6 @@ export default function FirmSettings() {
           </div>
         )}
 
-        {/* Investment Returns Tab */}
-        {activeTab === 'returns' && (
-          <div>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              marginBottom: '32px',
-              paddingBottom: '24px',
-              borderBottom: '2px solid #f8fafc'
-            }}>
-              <div style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '50%',
-                background: '#7c3aed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginRight: '20px',
-                fontSize: '24px'
-              }}>
-                📈
-              </div>
-              <div>
-                <h3 style={{
-                  fontSize: '24px',
-                  fontWeight: '700',
-                  margin: '0 0 4px 0',
-                  color: '#1f2937'
-                }}>
-                  Investment Return Assumptions
-                </h3>
-                <p style={{
-                  fontSize: '16px',
-                  color: '#6b7280',
-                  margin: 0
-                }}>
-                  Expected returns by risk profile
-                </p>
-              </div>
-            </div>
-            
-            <div style={{ 
-              backgroundColor: '#f3f4f6', 
-              padding: '16px 20px', 
-              borderRadius: '12px',
-              marginBottom: '32px'
-            }}>
-              <p style={{ fontSize: '14px', color: '#4b5563', margin: 0 }}>
-                💡 <strong>Note:</strong> These return assumptions are used for projections across all client portfolios based on their risk profile.
-              </p>
-            </div>
-            
-            <div style={{ display: 'grid', gap: '24px' }}>
-              {Object.entries(returnSettings).map(([profile, rates]) => {
-                const profileConfig = {
-                  conservative: { color: '#10b981', icon: '🛡️', description: 'Lower risk, stable returns' },
-                  balanced: { color: '#3b82f6', icon: '⚖️', description: 'Moderate risk and returns' },
-                  growth: { color: '#8b5cf6', icon: '📊', description: 'Higher risk, growth focused' },
-                  aggressive: { color: '#ef4444', icon: '🚀', description: 'Maximum growth potential' }
-                }[profile] || { color: '#6b7280', icon: '📈', description: '' };
-
-                return (
-                  <div key={profile} style={{
-                    backgroundColor: 'white',
-                    borderRadius: '16px',
-                    padding: '24px',
-                    border: '2px solid #e5e7eb',
-                    transition: 'all 0.2s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = profileConfig.color;
-                    e.currentTarget.style.boxShadow = `0 4px 20px ${profileConfig.color}20`;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#e5e7eb';
-                    e.currentTarget.style.boxShadow = 'none';
-                  }}
-                  >
-                    <div style={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      marginBottom: '20px',
-                      gap: '12px'
-                    }}>
-                      <span style={{
-                        fontSize: '24px',
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '10px',
-                        backgroundColor: `${profileConfig.color}20`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
-                        {profileConfig.icon}
-                      </span>
-                      <div>
-                        <h4 style={{ 
-                          fontSize: '18px', 
-                          fontWeight: '600', 
-                          textTransform: 'capitalize', 
-                          color: profileConfig.color,
-                          margin: '0 0 4px 0'
-                        }}>
-                          {profile}
-                        </h4>
-                        <p style={{ fontSize: '14px', color: '#6b7280', margin: 0 }}>
-                          {profileConfig.description}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px' }}>
-                      <FormField
-                        label="Low Return (%)"
-                        name={`${profile}_low`}
-                        type="number"
-                        value={rates.low}
-                        onChange={(e) => setReturnSettings({
-                          ...returnSettings,
-                          [profile]: { ...rates, low: parseFloat(e.target.value) || 0 }
-                        })}
-                        icon="📉"
-                        helpText="Conservative scenario"
-                      />
-                      <FormField
-                        label="Target Return (%)"
-                        name={`${profile}_target`}
-                        type="number"
-                        value={rates.target}
-                        onChange={(e) => setReturnSettings({
-                          ...returnSettings,
-                          [profile]: { ...rates, target: parseFloat(e.target.value) || 0 }
-                        })}
-                        icon="🎯"
-                        helpText="Expected return"
-                      />
-                      <FormField
-                        label="High Return (%)"
-                        name={`${profile}_high`}
-                        type="number"
-                        value={rates.high}
-                        onChange={(e) => setReturnSettings({
-                          ...returnSettings,
-                          [profile]: { ...rates, high: parseFloat(e.target.value) || 0 }
-                        })}
-                        icon="📈"
-                        helpText="Optimistic scenario"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* KiwiSaver Defaults Tab */}
         {activeTab === 'kiwisaver' && (
@@ -1477,11 +1573,14 @@ export default function FirmSettings() {
         </button>
         <button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || !canEditSettings}
+          title={!canEditSettings ? 'Only firm administrators can edit settings' : ''}
           style={{
             padding: '16px 40px',
             border: 'none',
             borderRadius: '12px',
+            opacity: !canEditSettings ? 0.5 : 1,
+            cursor: !canEditSettings ? 'not-allowed' : 'pointer',
             fontSize: '16px',
             fontWeight: '600',
             color: 'white',
@@ -1502,7 +1601,7 @@ export default function FirmSettings() {
             e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
           }}
         >
-          {saving ? 'Saving...' : 'Save All Settings'}
+          {saving ? 'Saving...' : !canEditSettings ? 'View Only (Admin Required)' : 'Save All Settings'}
         </button>
       </div>
     </div>

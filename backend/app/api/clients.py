@@ -4,6 +4,7 @@ All endpoints include proper firm-level data isolation and access control
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from typing import List, Optional
 from app.core.database import get_db
 from app.core.auth import get_current_user, get_current_active_user, AuthorizationError
@@ -26,7 +27,7 @@ class KiwiSaverCalculationRequest(BaseModel):
     voluntary_savings: float = 0
     current_balance: float = 0
     provider_name: str = ""
-    risk_profile: str = "Balanced"
+    risk_profile: str = ""  # No default - will use firm's first risk profile if empty
     contribution_rate: float = 3.0
     employer_contribution_rate: float = 3.0
     maturity_age: int = 65
@@ -435,22 +436,27 @@ def calculate_kiwisaver_projection(
                 kiwisaver_account.employment_income = request.employment_income
             else:
                 kiwisaver_account.employment_income = None
+            # Note: risk_profile is stored as enum in KiwiSaverAccount, but we use RiskProfile table for calculations
             db.commit()
     
-        # Get firm-specific risk profile
-        risk_profile = db.query(RiskProfile).filter(
-            RiskProfile.name == request.risk_profile,
-            (RiskProfile.firm_id == current_user.firm_id) | (RiskProfile.firm_id.is_(None))
-        ).first()
+        # Get firm-specific risk profile by name or ID
+        risk_profile = None
         
-        if risk_profile is None:
-            # Default to balanced risk profile
+        # First try to find by name (case-insensitive)
+        if request.risk_profile:
             risk_profile = db.query(RiskProfile).filter(
-                RiskProfile.name == "Balanced"
+                func.lower(RiskProfile.name) == request.risk_profile.lower(),
+                (RiskProfile.firm_id == current_user.firm_id) | (RiskProfile.firm_id.is_(None))
             ).first()
         
+        # If not found, get the first available risk profile for the firm
         if risk_profile is None:
-            raise HTTPException(status_code=500, detail="No risk profiles configured")
+            risk_profile = db.query(RiskProfile).filter(
+                (RiskProfile.firm_id == current_user.firm_id) | (RiskProfile.firm_id.is_(None))
+            ).order_by(RiskProfile.id).first()
+        
+        if risk_profile is None:
+            raise HTTPException(status_code=500, detail="No risk profiles configured for this firm")
         
         # Calculate projection
         # Use employment_income from account if set, otherwise use family member's annual_income

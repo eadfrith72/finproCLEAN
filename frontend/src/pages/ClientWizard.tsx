@@ -65,16 +65,16 @@ const ProgressBar = ({ currentStep, totalSteps }: { currentStep: number; totalSt
 
 const WelcomeStep = ({ onNext }: { onNext: () => void }) => (
   <div style={{
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    background: 'linear-gradient(135deg, #6f8f7c 0%, #5d7e6b 100%)',
     borderRadius: '16px',
     padding: '48px',
     textAlign: 'center',
     color: 'white',
     marginBottom: '32px'
   }}>
-    <div style={{ fontSize: '64px', marginBottom: '24px' }}>🏠</div>
+    <div style={{ fontSize: '64px', marginBottom: '24px' }}>📋</div>
     <h1 style={{ fontSize: '32px', fontWeight: 'bold', margin: '0 0 16px 0' }}>
-      Welcome to FinPro
+      New Client Setup
     </h1>
     <p style={{ fontSize: '18px', opacity: 0.9, marginBottom: '32px', maxWidth: '600px', margin: '0 auto 32px auto' }}>
       Let's set up your new client in just a few simple steps. We'll create a client record for a household or family, 
@@ -84,7 +84,7 @@ const WelcomeStep = ({ onNext }: { onNext: () => void }) => (
       onClick={onNext}
       style={{
         backgroundColor: 'white',
-        color: '#667eea',
+        color: '#6f8f7c',
         border: 'none',
         padding: '16px 32px',
         borderRadius: '8px',

@@ -116,7 +116,8 @@ class User(BaseModel):
     @property
     def can_manage_firm(self):
         """Check if user can manage firm settings"""
-        return self.role in [UserRoleEnum.SUPER_ADMIN, UserRoleEnum.FIRM_ADMIN] or self.can_edit_firm_settings
+        # Allow advisers to manage firm settings as they are trusted users
+        return self.role in [UserRoleEnum.SUPER_ADMIN, UserRoleEnum.FIRM_ADMIN, UserRoleEnum.ADVISER] or self.can_edit_firm_settings
     
     @property
     def requires_fsp(self):

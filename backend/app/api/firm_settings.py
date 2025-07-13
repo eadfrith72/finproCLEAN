@@ -2,13 +2,17 @@
 Firm settings API endpoints
 Handles firm configuration, preferences, and business settings
 """
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import Optional, Dict, Any, List
 from datetime import datetime
+import os
+import uuid
+import shutil
+from pathlib import Path
 
 from app.core.database import get_db
-from app.core.auth import get_current_user, get_current_firm_admin, AuthorizationError
+from app.core.auth import get_current_user, get_current_firm_admin, get_current_active_user, AuthorizationError
 from app.models import User, Firm, FirmSettings, AuditLog, Address
 from app.models.firm import FirmStatusEnum
 from pydantic import BaseModel, EmailStr, validator
@@ -136,89 +140,97 @@ class FirmResponse(BaseModel):
 @router.get("/", response_model=FirmResponse)
 def get_firm_details(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_active_user)
 ):
-    """Get complete firm information and settings"""
+    """Get complete firm information and settings - available to all firm members"""
     
-    firm = db.query(Firm).filter(Firm.id == current_user.firm_id).first()
-    if not firm:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Firm not found"
+    try:
+        firm = db.query(Firm).filter(Firm.id == current_user.firm_id).first()
+        if not firm:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Firm not found"
+            )
+        
+        # Get firm address
+        address = db.query(Address).filter(
+            Address.firm_id == firm.id,
+            Address.address_type == "business"
+        ).first()
+        
+        # Get firm settings
+        settings = db.query(FirmSettings).filter(FirmSettings.firm_id == firm.id).first()
+        
+        return FirmResponse(
+            id=firm.id,
+            name=firm.name,
+            trading_name=firm.trading_name,
+            email=firm.email,
+            phone=firm.phone,
+            website=firm.website,
+            abn=firm.abn,
+            afsl_number=firm.afsl_number,
+            fsp_number=firm.fsp_number,
+            description=firm.description,
+            logo_url=settings.logo_url if settings else None,
+            status=firm.status.value,
+            subscription_plan=firm.subscription_plan,
+            created_at=firm.created_at,
+            address={
+                "street_address": address.street_address,
+                "suburb": address.suburb,
+                "city": address.city,
+                "state": address.city,  # Use city as state for now
+                "postal_code": address.postcode,
+                "country": address.country
+            } if address else None,
+            features={
+                "kiwisaver_enabled": firm.kiwisaver_enabled,
+                "retirement_planning_enabled": firm.retirement_planning_enabled,
+                "investment_tracking_enabled": firm.investment_tracking_enabled,
+                "client_portal_enabled": firm.client_portal_enabled,
+                "insurance_planning_enabled": False,  # TODO: Add column to database
+                "estate_planning_enabled": False,  # TODO: Add column to database
+            },
+            limits={
+                "max_clients": firm.max_clients,
+                "max_advisers": firm.max_advisers,
+                "max_storage_mb": 1000  # TODO: Add column to database
+            },
+            settings={
+                "default_currency": settings.default_currency if settings else "NZD",
+                "default_timezone": settings.default_timezone if settings else "Pacific/Auckland",
+                "date_format": settings.date_format if settings else "DD/MM/YYYY",
+                "number_format": settings.number_format if settings else "1,234.56",
+                "business_hours_start": settings.business_hours_start if settings else "09:00",
+                "business_hours_end": settings.business_hours_end if settings else "17:00",
+                "business_days": settings.business_days if settings else ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+                "default_kiwisaver_contribution_rate": (settings.default_kiwisaver_contribution_rate / 100.0) if settings else 3.0,
+                "default_employer_contribution_rate": (settings.default_employer_contribution_rate / 100.0) if settings else 3.0,
+                "default_kiwisaver_fees": (settings.default_kiwisaver_fees / 100.0) if settings else 0.95,
+                "default_inflation_rate": (settings.default_inflation_rate / 100.0) if settings else 2.5,
+                "default_discount_rate": (settings.default_discount_rate / 100.0) if settings else 6.0,
+                "conservative_return_rate": (settings.conservative_return_rate / 100.0) if settings else 4.0,
+                "balanced_return_rate": (settings.balanced_return_rate / 100.0) if settings else 6.0,
+                "growth_return_rate": (settings.growth_return_rate / 100.0) if settings else 8.0,
+                "client_review_frequency_months": settings.client_review_frequency_months if settings else 12,
+                "document_retention_years": settings.document_retention_years if settings else 7,
+                "email_notifications_enabled": settings.email_notifications_enabled if settings else True,
+                "sms_notifications_enabled": settings.sms_notifications_enabled if settings else False,
+                "client_portal_notifications": settings.client_portal_notifications if settings else True,
+                "fact_find_required": settings.fact_find_required if settings else True,
+                "risk_profile_required": settings.risk_profile_required if settings else True,
+                "soa_required": settings.soa_required if settings else True,
+                "annual_review_required": settings.annual_review_required if settings else True,
+            }
         )
-    
-    # Get firm address
-    address = db.query(Address).filter(
-        Address.firm_id == firm.id,
-        Address.address_type == "business"
-    ).first()
-    
-    # Get firm settings
-    settings = db.query(FirmSettings).filter(FirmSettings.firm_id == firm.id).first()
-    
-    return FirmResponse(
-        id=firm.id,
-        name=firm.name,
-        trading_name=firm.trading_name,
-        email=firm.email,
-        phone=firm.phone,
-        website=firm.website,
-        abn=firm.abn,
-        afsl_number=firm.afsl_number,
-        fsp_number=firm.fsp_number,
-        description=firm.description,
-        logo_url=settings.logo_url if settings else None,
-        status=firm.status.value,
-        subscription_plan=firm.subscription_plan,
-        created_at=firm.created_at,
-        address={
-            "street_address": address.street_address,
-            "suburb": address.suburb,
-            "city": address.city,
-            "state": address.city,  # Use city as state for now
-            "postal_code": address.postcode,
-            "country": address.country
-        } if address else None,
-        features={
-            "kiwisaver_enabled": firm.kiwisaver_enabled,
-            "retirement_planning_enabled": firm.retirement_planning_enabled,
-            "investment_tracking_enabled": firm.investment_tracking_enabled,
-            "client_portal_enabled": firm.client_portal_enabled,
-            "insurance_planning_enabled": firm.insurance_planning_enabled,
-            "estate_planning_enabled": firm.estate_planning_enabled,
-        },
-        limits={
-            "max_clients": firm.max_clients,
-            "max_advisers": firm.max_advisers,
-            "max_storage_mb": firm.max_storage_mb
-        },
-        settings={
-            "default_currency": settings.default_currency if settings else "NZD",
-            "default_timezone": settings.default_timezone if settings else "Pacific/Auckland",
-            "date_format": settings.date_format if settings else "DD/MM/YYYY",
-            "number_format": settings.number_format if settings else "1,234.56",
-            "business_hours_start": settings.business_hours_start if settings else "09:00",
-            "business_hours_end": settings.business_hours_end if settings else "17:00",
-            "business_days": settings.business_days if settings else ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-            "default_kiwisaver_contribution_rate": (settings.default_kiwisaver_contribution_rate / 100.0) if settings else 3.0,
-            "default_employer_contribution_rate": (settings.default_employer_contribution_rate / 100.0) if settings else 3.0,
-            "default_kiwisaver_fees": (settings.default_kiwisaver_fees / 100.0) if settings else 0.95,
-            "default_inflation_rate": (settings.default_inflation_rate / 100.0) if settings else 2.5,
-            "default_discount_rate": (settings.default_discount_rate / 100.0) if settings else 6.0,
-            "conservative_return_rate": (settings.conservative_return_rate / 100.0) if settings else 4.0,
-            "balanced_return_rate": (settings.balanced_return_rate / 100.0) if settings else 6.0,
-            "growth_return_rate": (settings.growth_return_rate / 100.0) if settings else 8.0,
-            "client_review_frequency_months": settings.client_review_frequency_months if settings else 12,
-            "document_retention_years": settings.document_retention_years if settings else 7,
-            "email_notifications_enabled": settings.email_notifications_enabled if settings else True,
-            "sms_notifications_enabled": settings.sms_notifications_enabled if settings else False,
-            "client_portal_notifications": settings.client_portal_notifications if settings else True,
-            "fact_find_required": settings.fact_find_required if settings else True,
-            "risk_profile_required": settings.risk_profile_required if settings else True,
-            "soa_required": settings.soa_required if settings else True,
-            "annual_review_required": settings.annual_review_required if settings else True,
-        }
-    )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching firm details: {str(e)}"
+        )
 
 
 @router.put("/basic", response_model=FirmResponse)
@@ -464,11 +476,11 @@ def get_firm_subscription(
         "subscription_plan": firm.subscription_plan,
         "status": firm.status.value,
         "created_at": firm.created_at,
-        "trial_expires_at": firm.trial_expires_at,
+        "trial_expires_at": None,  # TODO: Add column to database
         "limits": {
             "max_clients": firm.max_clients,
             "max_advisers": firm.max_advisers,
-            "max_storage_mb": firm.max_storage_mb
+            "max_storage_mb": 1000  # TODO: Add column to database
         },
         "usage": {
             "current_clients": current_clients,
@@ -480,8 +492,8 @@ def get_firm_subscription(
             "retirement_planning_enabled": firm.retirement_planning_enabled,
             "investment_tracking_enabled": firm.investment_tracking_enabled,
             "client_portal_enabled": firm.client_portal_enabled,
-            "insurance_planning_enabled": firm.insurance_planning_enabled,
-            "estate_planning_enabled": firm.estate_planning_enabled,
+            "insurance_planning_enabled": False,  # TODO: Add column to database
+            "estate_planning_enabled": False,  # TODO: Add column to database
         }
     }
 
@@ -593,3 +605,126 @@ def get_firm_statistics(
         },
         "growth": monthly_growth[::-1]  # Reverse to show oldest first
     }
+
+
+@router.post("/upload-logo")
+def upload_firm_logo(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_firm_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Upload a logo for the firm
+    - Only firm admins can upload logos
+    - Max file size: 5MB
+    - Allowed formats: PNG, JPG, JPEG, SVG
+    """
+    # Validate file type
+    allowed_types = ["image/png", "image/jpeg", "image/jpg", "image/svg+xml"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file type. Only PNG, JPG, JPEG, and SVG are allowed."
+        )
+    
+    # Validate file size (5MB max)
+    file_size = 0
+    contents = file.file.read()
+    file_size = len(contents)
+    file.file.seek(0)  # Reset file pointer
+    
+    if file_size > 5 * 1024 * 1024:  # 5MB
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File size exceeds 5MB limit."
+        )
+    
+    # Create upload directory if it doesn't exist
+    upload_dir = Path("uploads/logos")
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Generate unique filename
+    file_extension = os.path.splitext(file.filename)[1]
+    unique_filename = f"firm_{current_user.firm_id}_{uuid.uuid4()}{file_extension}"
+    file_path = upload_dir / unique_filename
+    
+    # Save file
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not save file: {str(e)}"
+        )
+    finally:
+        file.file.close()
+    
+    # Update firm settings with logo URL
+    firm_settings = db.query(FirmSettings).filter(
+        FirmSettings.firm_id == current_user.firm_id
+    ).first()
+    
+    if not firm_settings:
+        # Create firm settings if they don't exist
+        firm_settings = FirmSettings(firm_id=current_user.firm_id)
+        db.add(firm_settings)
+    
+    # Store relative path that can be served by the API
+    firm_settings.logo_url = f"/api/firm/logo/{unique_filename}"
+    
+    # Create audit log
+    audit_log = AuditLog(
+        user_id=current_user.id,
+        firm_id=current_user.firm_id,
+        action="upload",
+        resource_type="firm_logo",
+        resource_id=current_user.firm_id,
+        description=f"Uploaded logo: {file.filename}",
+        changes=str({"filename": unique_filename, "original_filename": file.filename})
+    )
+    db.add(audit_log)
+    
+    db.commit()
+    
+    return {
+        "message": "Logo uploaded successfully",
+        "logo_url": firm_settings.logo_url
+    }
+
+
+@router.get("/logo/{filename}")
+def get_firm_logo(
+    filename: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Serve firm logo files
+    - Public endpoint (logos are meant to be displayed publicly)
+    """
+    from fastapi.responses import FileResponse
+    
+    file_path = Path("uploads/logos") / filename
+    
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Logo not found"
+        )
+    
+    # Determine content type based on file extension
+    extension = os.path.splitext(filename)[1].lower()
+    content_types = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".svg": "image/svg+xml"
+    }
+    
+    content_type = content_types.get(extension, "application/octet-stream")
+    
+    return FileResponse(
+        path=file_path,
+        media_type=content_type,
+        filename=filename
+    )

@@ -345,6 +345,22 @@ const PersonalDetailsTab = ({ client }: { client: any }) => {
 
 
 const FinancialSummaryCard = ({ client }: { client: any }) => {
+  // Fetch family members to get their annual_income
+  const { data: familyMembers = [] } = useQuery({
+    queryKey: ['family-members', client?.id],
+    queryFn: () => clientApi.getFamilyMembers(client.id).then(res => res.data),
+    enabled: !!client?.id
+  });
+
+  const { data: expenseCategories = [] } = useQuery({
+    queryKey: ['expense-categories', client?.id],
+    queryFn: async () => {
+      const response = await apiClient.get(`/retirement/${client.id}/expenses`);
+      return response.data;
+    },
+    enabled: !!client?.id
+  });
+
   // Helper function to convert to annual amount
   const getAnnualAmount = (amount: number, frequency: string) => {
     const multipliers: Record<string, number> = {
@@ -357,13 +373,15 @@ const FinancialSummaryCard = ({ client }: { client: any }) => {
     return amount * (multipliers[frequency] || 1);
   };
   
-  // Calculate totals from income streams and expenses
-  const totalIncome = client.income_streams?.reduce((sum: number, income: any) => 
-    sum + getAnnualAmount(income.current_amount || 0, income.frequency || 'annually'), 0
-  ) || 0;
-  const totalExpenses = client.expense_categories?.reduce((sum: number, expense: any) => 
+  // Calculate total income from family members' annual_income
+  const totalIncome = familyMembers.reduce((sum: number, member: any) => {
+    const annualIncome = member.annual_income || 0;
+    return sum + annualIncome;
+  }, 0);
+  
+  const totalExpenses = expenseCategories.reduce((sum: number, expense: any) => 
     sum + getAnnualAmount(expense.current_amount || 0, expense.frequency || 'annually'), 0
-  ) || 0;
+  );
   const surplus = totalIncome - totalExpenses;
   
   const formatCurrency = (amount: number) => {

@@ -9,6 +9,43 @@ export const apiClient = axios.create({
   },
 });
 
+// Add auth token to requests
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('auth_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    // console.log('API Request:', config.url, !!config.headers.Authorization);
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Handle auth errors
+apiClient.interceptors.response.use(
+  (response) => {
+    // console.log('API Response:', response.config.url, response.status);
+    return response;
+  },
+  (error) => {
+    if (error.response?.status === 401) {
+      // Only redirect to login if we're not already on the login page
+      const currentPath = window.location.pathname;
+      if (currentPath !== '/login' && currentPath !== '/register') {
+        console.error('Authentication failed, redirecting to login...');
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('user');
+        localStorage.removeItem('firm');
+        window.location.href = '/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Client API endpoints
 export const clientApi = {
   // Get all clients
@@ -32,17 +69,17 @@ export const clientApi = {
   updateFamilyMember: (clientId: number, memberId: number, data: any) => apiClient.put(`/clients/${clientId}/family-members/${memberId}`, data),
   deleteFamilyMember: (clientId: number, memberId: number) => apiClient.delete(`/clients/${clientId}/family-members/${memberId}`),
 
-  // Income streams
-  getIncomeStreams: (clientId: number) => apiClient.get(`/clients/${clientId}/income-streams`),
-  createIncomeStream: (clientId: number, data: any) => apiClient.post(`/clients/${clientId}/income-streams`, data),
-  updateIncomeStream: (clientId: number, streamId: number, data: any) => apiClient.put(`/clients/${clientId}/income-streams/${streamId}`, data),
-  deleteIncomeStream: (clientId: number, streamId: number) => apiClient.delete(`/clients/${clientId}/income-streams/${streamId}`),
+  // Income streams (using retirement API endpoints)
+  getIncomeStreams: (clientId: number) => apiClient.get(`/retirement/${clientId}/income`),
+  createIncomeStream: (clientId: number, data: any) => apiClient.post(`/retirement/${clientId}/income`, data),
+  updateIncomeStream: (clientId: number, streamId: number, data: any) => apiClient.put(`/retirement/${clientId}/income/${streamId}`, data),
+  deleteIncomeStream: (clientId: number, streamId: number) => apiClient.delete(`/retirement/${clientId}/income/${streamId}`),
 
-  // Expense categories
-  getExpenseCategories: (clientId: number) => apiClient.get(`/clients/${clientId}/expense-categories`),
-  createExpenseCategory: (clientId: number, data: any) => apiClient.post(`/clients/${clientId}/expense-categories`, data),
-  updateExpenseCategory: (clientId: number, categoryId: number, data: any) => apiClient.put(`/clients/${clientId}/expense-categories/${categoryId}`, data),
-  deleteExpenseCategory: (clientId: number, categoryId: number) => apiClient.delete(`/clients/${clientId}/expense-categories/${categoryId}`),
+  // Expense categories (using retirement API endpoints)
+  getExpenseCategories: (clientId: number) => apiClient.get(`/retirement/${clientId}/expenses`),
+  createExpenseCategory: (clientId: number, data: any) => apiClient.post(`/retirement/${clientId}/expenses`, data),
+  updateExpenseCategory: (clientId: number, categoryId: number, data: any) => apiClient.put(`/retirement/${clientId}/expenses/${categoryId}`, data),
+  deleteExpenseCategory: (clientId: number, categoryId: number) => apiClient.delete(`/retirement/${clientId}/expenses/${categoryId}`),
 
   // KiwiSaver accounts
   getKiwiSaverAccounts: (clientId: number) => apiClient.get(`/clients/${clientId}/kiwisaver-accounts`),

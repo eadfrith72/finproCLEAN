@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { clientApi, apiClient } from '../api/client';
+import { useAuth } from '../contexts/AuthContext';
 import FormField from './FormField';
 import { createRoot } from 'react-dom/client';
 import { KiwiSaverPrint } from './KiwiSaverPrint';
@@ -273,15 +274,33 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
   );
 };
 
+// Helper function to format number with commas for input display
+const formatNumberWithCommas = (value: number | string): string => {
+  if (value === '') return '';
+  if (value === 0 || value === '0') return '0';
+  const numValue = typeof value === 'string' ? parseFloat(value.replace(/,/g, '')) : value;
+  if (isNaN(numValue)) return '';
+  if (numValue === 0) return '0';
+  return numValue.toLocaleString('en-NZ');
+};
+
+// Helper function to parse comma-formatted input back to number
+const parseFormattedNumber = (value: string): number => {
+  if (value === '') return 0;
+  const cleaned = value.replace(/,/g, '');
+  const parsed = parseFloat(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+};
+
 // Default form data structure - keep numeric values as strings for form inputs
-const getDefaultFormData = (member?: MemberInfo) => ({
-  employment_income: String(member?.annual_income || 0),
+const getDefaultFormData = (member?: MemberInfo, defaultRiskProfile?: string) => ({
+  employment_income: formatNumberWithCommas(member?.annual_income || 0),
   bonus_or_other_income: '0',
   marginal_tax_rate: '30',
   voluntary_savings: '0',
   current_balance: '0',
   provider_name: '',
-  risk_profile: 'Balanced',
+  risk_profile: defaultRiskProfile || '',  // Use first available risk profile
   already_in_kiwisaver: member?.kiwisaver_member || false,
   employed: member ? (member.employment_status === 'employed' || member.employment_status === 'self_employed') : true,
   contribution_rate: String(member?.kiwisaver_contribution_rate || 3),
@@ -294,9 +313,15 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
   const clientId = propClientId || parseInt(paramClientId || '0');
   const queryClient = useQueryClient();
   
+  // Fetch risk profiles
+  const { data: riskProfiles = [], isLoading: riskProfilesLoading } = useQuery({
+    queryKey: ['risk-profiles'],
+    queryFn: () => apiClient.get('/risk/profiles').then(res => res.data)
+  });
+  
   // Simplified state
   const [selectedMember, setSelectedMember] = useState<MemberInfo | null>(null);
-  const [formData, setFormData] = useState(getDefaultFormData());
+  const [formData, setFormData] = useState(getDefaultFormData(undefined, riskProfiles?.[0]?.name));
   const [projectionData, setProjectionData] = useState<ProjectionData | null>(null);
   const [memberDataLoaded, setMemberDataLoaded] = useState(false);
   const [formModified, setFormModified] = useState(false);
@@ -385,13 +410,14 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         .then(res => res.data);
     },
     onSuccess: (data) => {
-      console.log('Calculation successful');
+      console.log('Calculation successful:', data);
       if (data && data.chart_data) {
         setProjectionData(data);
       }
     },
-    onError: (error) => {
-      console.error('Error calculating projection:', error);
+    onError: (error: any) => {
+      console.error('Calculation failed:', error);
+      console.error('Error response:', error.response?.data);
     }
   });
 
@@ -404,10 +430,23 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       }
     }
   }, [familyMembers, selectedMember]);
+  
+  // Set default risk profile when profiles are loaded
+  useEffect(() => {
+    if (riskProfiles && riskProfiles.length > 0 && !formData.risk_profile) {
+      setFormData(prev => ({ ...prev, risk_profile: riskProfiles[0].name }));
+    }
+  }, [riskProfiles]);
 
   // Effect 1: Load member data when selected/changed
   useEffect(() => {
-    if (selectedMember && !memberDataLoaded && !accountLoading) {
+    if (selectedMember && !memberDataLoaded) {
+      // Wait for account loading to complete
+      if (accountLoading) {
+        console.log('Waiting for account data to load...');
+        return;
+      }
+      
       console.log('Loading data for member:', selectedMember.id);
       console.log('KiwiSaver account data:', kiwiSaverAccount);
       console.log('Account loading:', accountLoading);
@@ -418,37 +457,51 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         console.log('Employment income from account:', kiwiSaverAccount.employment_income);
         console.log('Annual income from member:', selectedMember.annual_income);
         
-        // Map backend risk profile to display format
-        const riskProfileDisplayMap: { [key: string]: string } = {
-          'conservative': 'Conservative',
-          'balanced': 'Balanced',
-          'balanced_growth': 'Balanced-Growth',
-          'growth': 'Growth',
-          'aggressive': 'Aggressive'
-        };
+        // Use the risk profile as-is from the backend
         
         // Start with defaults
-        const baseData = getDefaultFormData(selectedMember);
+        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name);
         
         // Check if employment_income exists in the saved account
-        let employmentIncome: string;
+        let employmentIncome: number;
         if (kiwiSaverAccount.employment_income !== undefined && kiwiSaverAccount.employment_income !== null) {
           console.log('Using saved custom employment_income:', kiwiSaverAccount.employment_income);
-          employmentIncome = String(kiwiSaverAccount.employment_income);
+          employmentIncome = kiwiSaverAccount.employment_income;
         } else {
           console.log('Using default annual_income:', selectedMember.annual_income);
-          employmentIncome = String(selectedMember.annual_income || 0);
+          employmentIncome = selectedMember.annual_income || 0;
+        }
+        
+        // Map the old enum value to a risk profile name if needed
+        let savedRiskProfile = '';
+        if (kiwiSaverAccount.risk_profile && riskProfiles.length > 0) {
+          // Try to find a matching risk profile by enum value
+          const enumMapping: { [key: string]: string } = {
+            'conservative': 'Conservative',
+            'balanced': 'Balanced', 
+            'growth': 'Growth',
+            'aggressive': 'Aggressive'
+          };
+          const mappedName = enumMapping[kiwiSaverAccount.risk_profile] || '';
+          // Find if this profile exists
+          const matchingProfile = riskProfiles.find((p: any) => 
+            p.name.toLowerCase() === kiwiSaverAccount.risk_profile.toLowerCase() ||
+            p.name === mappedName
+          );
+          savedRiskProfile = matchingProfile?.name || riskProfiles[0]?.name || '';
+        } else {
+          savedRiskProfile = riskProfiles[0]?.name || '';
         }
         
         const loadedFormData = {
           ...baseData,
-          employment_income: employmentIncome,
-          current_balance: String(kiwiSaverAccount.current_balance || 0),
+          employment_income: formatNumberWithCommas(employmentIncome),
+          current_balance: kiwiSaverAccount.current_balance ? formatNumberWithCommas(kiwiSaverAccount.current_balance) : '0',
           provider_name: kiwiSaverAccount.provider_name || '',
-          risk_profile: riskProfileDisplayMap[kiwiSaverAccount.risk_profile] || 'Balanced',
+          risk_profile: savedRiskProfile,
           contribution_rate: String(kiwiSaverAccount.contribution_rate || 3),
           employer_contribution_rate: String(kiwiSaverAccount.employer_contribution_rate || 3),
-          voluntary_savings: String(kiwiSaverAccount.voluntary_contributions || 0),
+          voluntary_savings: kiwiSaverAccount.voluntary_contributions ? formatNumberWithCommas(kiwiSaverAccount.voluntary_contributions) : '0',
           maturity_age: String(kiwiSaverAccount.maturity_age || 65),
           already_in_kiwisaver: kiwiSaverAccount.already_in_kiwisaver
         };
@@ -458,7 +511,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         setCurrentAccountId(kiwiSaverAccount.id || null);
       } else {
         console.log('No saved account data, using defaults');
-        const baseData = getDefaultFormData(selectedMember);
+        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name);
         setFormData(baseData);
         setCurrentAccountId(null);
       }
@@ -466,7 +519,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       setMemberDataLoaded(true);
       setFormModified(false); // Reset modified flag when loading
     }
-  }, [selectedMember, kiwiSaverAccount, memberDataLoaded, accountLoading]);
+  }, [selectedMember, kiwiSaverAccount, memberDataLoaded, accountLoading, riskProfiles]);
 
   // Effect to trigger initial calculation once data is loaded
   useEffect(() => {
@@ -474,7 +527,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       console.log('Data loaded, triggering initial calculation for member:', selectedMember.id);
       performCalculation();
     }
-  }, [memberDataLoaded, selectedMember?.id]);
+  }, [memberDataLoaded, selectedMember?.id]); // performCalculation is stable, no need in deps
 
   // Effect 2: Auto-save on form changes (debounced)
   useEffect(() => {
@@ -520,20 +573,13 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
     
     if (!member) throw new Error('No member selected');
 
-    // Map risk profile to backend enum format
-    const riskProfileMap: { [key: string]: string } = {
-      'Conservative': 'conservative',
-      'Balanced': 'balanced',
-      'Balanced-Growth': 'balanced_growth',
-      'Growth': 'growth',
-      'Aggressive': 'aggressive'
-    };
+    // No need to map risk profiles - use as-is
 
     // Get the current account ID for this member
     const accountId = member.id === selectedMember?.id ? currentAccountId : undefined;
 
     // Include employment_income - backend will handle setting to null if it matches annual_income
-    const employmentIncomeValue = Number(data.employment_income);
+    const employmentIncomeValue = parseFormattedNumber(data.employment_income);
     const annualIncomeValue = member.annual_income || 0;
     
     console.log('Preparing account data:', {
@@ -548,12 +594,12 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       family_member_id: member.id,
       provider_name: data.provider_name,
       scheme_name: '',
-      current_balance: Number(data.current_balance),
+      current_balance: parseFormattedNumber(data.current_balance),
       contribution_rate: Number(data.contribution_rate),
       employer_contribution_rate: Number(data.employer_contribution_rate),
-      voluntary_contributions: Number(data.voluntary_savings),
+      voluntary_contributions: parseFormattedNumber(data.voluntary_savings),
       employment_income: employmentIncomeValue,  // Always send it, let backend decide
-      risk_profile: riskProfileMap[data.risk_profile] || 'balanced',
+      risk_profile: data.risk_profile || '',
       maturity_age: Number(data.maturity_age),
       already_in_kiwisaver: data.already_in_kiwisaver
     };
@@ -567,20 +613,26 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
   };
 
   const performCalculation = () => {
-    if (!selectedMember) return;
+    console.log('performCalculation called');
+    if (!selectedMember) {
+      console.log('No member selected');
+      return;
+    }
 
     const totalIncome = formData.employed ? 
-      Number(formData.employment_income) + Number(formData.bonus_or_other_income) : 0;
+      parseFormattedNumber(formData.employment_income) + parseFormattedNumber(formData.bonus_or_other_income) : 0;
 
     console.log('Performing calculation for member:', selectedMember.id);
+    console.log('Form data risk_profile:', formData.risk_profile);
+    console.log('Available risk profiles:', riskProfiles);
 
     calculateProjection.mutate({
       memberId: selectedMember.id,
       data: {
         employment_income: totalIncome,
         marginal_tax_rate: Number(formData.marginal_tax_rate),
-        voluntary_savings: Number(formData.voluntary_savings),
-        current_balance: Number(formData.current_balance),
+        voluntary_savings: parseFormattedNumber(formData.voluntary_savings),
+        current_balance: parseFormattedNumber(formData.current_balance),
         provider_name: formData.provider_name,
         risk_profile: formData.risk_profile,
         contribution_rate: Number(formData.contribution_rate),
@@ -643,6 +695,23 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
     setFormData(prev => ({ ...prev, ...updates }));
     setFormModified(true); // Mark as modified when user changes data
   };
+  
+  // Handle formatted number input changes
+  const handleFormattedNumberChange = (field: string, value: string) => {
+    // Allow typing of numbers and commas
+    const cleanedValue = value.replace(/[^0-9,]/g, '');
+    updateFormData({ [field]: cleanedValue });
+  };
+  
+  // Format number on blur
+  const handleFormattedNumberBlur = (field: string) => {
+    const value = formData[field as keyof typeof formData] as string;
+    const numValue = parseFormattedNumber(value);
+    const formattedValue = formatNumberWithCommas(numValue);
+    if (value !== formattedValue) {
+      updateFormData({ [field]: formattedValue });
+    }
+  };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NZ', { 
@@ -654,7 +723,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
   };
 
   // Print handler
-  const handlePrint = () => {
+  const handlePrint = async () => {
     if (!selectedMember || !projectionData || !clientDetails) return;
 
     // Create a new window for printing
@@ -662,6 +731,17 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
     if (!printWindow) {
       alert('Please allow pop-ups to print the report');
       return;
+    }
+
+    // Fetch firm logo URL
+    let firmLogoUrl = '';
+    try {
+      const response = await apiClient.get('/firm/');
+      if (response.data.logo_url) {
+        firmLogoUrl = `http://localhost:8002${response.data.logo_url}`;
+      }
+    } catch (error) {
+      console.error('Error fetching firm logo:', error);
     }
 
     // Create the print document
@@ -703,6 +783,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
           formData={formData}
           projectionData={projectionData}
           currentDate={new Date()}
+          firmLogo={firmLogoUrl}
         />
       );
 
@@ -842,17 +923,18 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
               <FormField
                 label="Employment Income"
                 name="employment_income"
-                type="number"
+                type="text"
                 value={formData.employment_income}
-                onChange={(e) => updateFormData({ employment_income: e.target.value })}
+                onChange={(e) => handleFormattedNumberChange('employment_income', e.target.value)}
+                onBlur={() => handleFormattedNumberBlur('employment_income')}
                 icon="💼"
-                helpText={Number(formData.employment_income) !== (selectedMember?.annual_income || 0) ? 
+                helpText={parseFormattedNumber(formData.employment_income) !== (selectedMember?.annual_income || 0) ? 
                   `Custom value (default: $${(selectedMember?.annual_income || 0).toLocaleString()})` : 
                   'Using default from family member profile'}
               />
-              {Number(formData.employment_income) !== (selectedMember?.annual_income || 0) && (
+              {parseFormattedNumber(formData.employment_income) !== (selectedMember?.annual_income || 0) && (
                 <button
-                  onClick={() => updateFormData({ employment_income: String(selectedMember?.annual_income || 0) })}
+                  onClick={() => updateFormData({ employment_income: formatNumberWithCommas(selectedMember?.annual_income || 0) })}
                   style={{
                     marginTop: '8px',
                     padding: '6px 12px',
@@ -879,9 +961,10 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
             <FormField
               label="Initial / Current Balance"
               name="current_balance"
-              type="number"
+              type="text"
               value={formData.current_balance}
-              onChange={(e) => updateFormData({ current_balance: e.target.value })}
+              onChange={(e) => handleFormattedNumberChange('current_balance', e.target.value)}
+              onBlur={() => handleFormattedNumberBlur('current_balance')}
               icon="💰"
             />
 
@@ -905,11 +988,12 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
             />
 
             <FormField
-              label="Voluntary Savings"
+              label="Voluntary Savings (Annual)"
               name="voluntary_savings"
-              type="number"
+              type="text"
               value={formData.voluntary_savings}
-              onChange={(e) => updateFormData({ voluntary_savings: e.target.value })}
+              onChange={(e) => handleFormattedNumberChange('voluntary_savings', e.target.value)}
+              onBlur={() => handleFormattedNumberBlur('voluntary_savings')}
               icon="💸"
             />
 
@@ -920,13 +1004,14 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
               value={formData.risk_profile}
               onChange={(e) => updateFormData({ risk_profile: e.target.value })}
               icon="⚖️"
-            >
-              <option value="Conservative">Conservative</option>
-              <option value="Balanced">Balanced</option>
-              <option value="Balanced-Growth">Balanced-Growth</option>
-              <option value="Growth">Growth</option>
-              <option value="Aggressive">Aggressive</option>
-            </FormField>
+              options={riskProfilesLoading ? 
+                [{value: '', label: 'Loading...'}] : 
+                riskProfiles.map((profile: any) => ({
+                  value: profile.name,
+                  label: profile.name
+                }))
+              }
+            />
 
             <FormField
               label="Provider/Fund"

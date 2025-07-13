@@ -8,9 +8,9 @@ interface RiskProfile {
   name: string;
   description: string;
   risk_profile_enum: string;
-  return_low: number;
-  return_target: number;
-  return_high: number;
+  low_returns: number;
+  target_returns: number;
+  high_returns: number;
   min_score: number | null;
   max_score: number | null;
   is_default: boolean;
@@ -152,11 +152,11 @@ export default function RiskProfileManagement() {
     setFormData({
       name: profile.name,
       description: profile.description,
-      low_returns: profile.return_low,
-      target_returns: profile.return_target,
-      high_returns: profile.return_high,
+      low_returns: profile.low_returns,
+      target_returns: profile.target_returns,
+      high_returns: profile.high_returns,
       volatility_rating: profile.volatility_rating || 5,
-      max_drawdown: profile.max_drawdown || profile.return_low,
+      max_drawdown: profile.max_drawdown || profile.low_returns,
       min_score: profile.min_score,
       max_score: profile.max_score,
       color_code: profile.color_code || '#6b7280',
@@ -312,26 +312,35 @@ export default function RiskProfileManagement() {
       
       <div style={{ display: 'grid', gap: '16px' }}>
         <div>
-          <p style={{ fontSize: '14px', color: '#6b7280', marginBottom: '8px' }}>
-            Return Rates:
+          <p style={{ fontSize: '14px', color: '#6b7280', marginBottom: '12px', fontWeight: '500' }}>
+            Expected Annual Returns
           </p>
           <div style={{ 
             display: 'grid', 
             gridTemplateColumns: 'repeat(3, 1fr)', 
-            gap: '12px',
-            fontSize: '14px'
+            gap: '16px',
+            backgroundColor: '#f9fafb',
+            padding: '16px',
+            borderRadius: '8px',
+            border: '1px solid #e5e7eb'
           }}>
-            <div>
-              <span style={{ fontWeight: '600', color: '#374151' }}>Low:</span>
-              <span style={{ marginLeft: '4px', color: '#dc2626' }}>{profile.return_low}%</span>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Low</div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: '#dc2626' }}>
+                {profile.low_returns !== undefined && profile.low_returns !== null ? `${profile.low_returns}%` : 'N/A'}
+              </div>
             </div>
-            <div>
-              <span style={{ fontWeight: '600', color: '#374151' }}>Target:</span>
-              <span style={{ marginLeft: '4px', color: '#3b82f6' }}>{profile.return_target}%</span>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Target</div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: '#3b82f6' }}>
+                {profile.target_returns !== undefined && profile.target_returns !== null ? `${profile.target_returns}%` : 'N/A'}
+              </div>
             </div>
-            <div>
-              <span style={{ fontWeight: '600', color: '#374151' }}>High:</span>
-              <span style={{ marginLeft: '4px', color: '#10b981' }}>{profile.return_high}%</span>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>High</div>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: '#10b981' }}>
+                {profile.high_returns !== undefined && profile.high_returns !== null ? `${profile.high_returns}%` : 'N/A'}
+              </div>
             </div>
           </div>
         </div>
@@ -453,162 +462,313 @@ export default function RiskProfileManagement() {
 
       {/* Risk Profile Form Modal */}
       {showForm && (
-        <div className="modal" style={{ display: 'block', backgroundColor: 'rgba(0, 0, 0, 0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <div className="modal-header">
-                <h5 className="modal-title">
-                  {editingProfile ? 'Edit Risk Profile' : 'Create Risk Profile'}
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={resetForm}
-                  aria-label="Close"
-                ></button>
-              </div>
-              <div className="modal-body">
+        <div style={{ 
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1050
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            width: '90%',
+            maxWidth: '800px',
+            maxHeight: '90vh',
+            overflow: 'hidden',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)'
+          }}>
+            <div style={{
+              padding: '24px',
+              borderBottom: '1px solid #e5e7eb',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{
+                fontSize: '20px',
+                fontWeight: '600',
+                color: '#1f2937',
+                margin: 0
+              }}>
+                {editingProfile ? 'Edit Risk Profile' : 'Create Risk Profile'}
+              </h2>
+              <button
+                onClick={resetForm}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '24px',
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '6px',
+                  transition: 'all 0.2s'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  e.currentTarget.style.color = '#374151';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                  e.currentTarget.style.color = '#6b7280';
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{
+              padding: '24px',
+              overflowY: 'auto',
+              maxHeight: 'calc(90vh - 160px)'
+            }}>
             
             <form onSubmit={handleSubmit}>
               {formErrors.submit && (
-                <div className="alert alert-danger">
+                <div style={{
+                  padding: '12px 16px',
+                  backgroundColor: '#fee2e2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  color: '#dc2626',
+                  fontSize: '14px',
+                  marginBottom: '20px'
+                }}>
                   {formErrors.submit}
                 </div>
               )}
               
-              <FormField
-                label="Profile Name"
-                name="name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                error={formErrors.name}
-                required
-              />
-              
-              <FormField
-                label="Description"
-                name="description"
-                type="textarea"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                error={formErrors.description}
-                required
-                rows={3}
-              />
-              
-              <div className="row">
-                <div className="col-md-4">
-                  <FormField
-                    label="Low Returns (%)"
-                    name="low_returns"
-                    type="number"
-                    value={formData.low_returns}
-                    onChange={(e) => setFormData({ ...formData, low_returns: parseFloat(e.target.value) })}
-                    error={formErrors.low_returns}
-                    required
-                    step="0.1"
-                  />
-                </div>
+              <div style={{ marginBottom: '24px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '16px' }}>
+                  Basic Information
+                </h3>
+                <FormField
+                  label="Profile Name"
+                  name="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  error={formErrors.name}
+                  required
+                  placeholder="e.g., Conservative, Balanced, Growth"
+                />
                 
-                <div className="col-md-4">
-                  <FormField
-                    label="Target Returns (%)"
-                    name="target_returns"
-                    type="number"
-                    value={formData.target_returns}
-                    onChange={(e) => setFormData({ ...formData, target_returns: parseFloat(e.target.value) })}
-                    error={formErrors.target_returns}
-                    required
-                    step="0.1"
-                  />
-                </div>
-                
-                <div className="col-md-4">
-                  <FormField
-                    label="High Returns (%)"
-                    name="high_returns"
-                    type="number"
-                    value={formData.high_returns}
-                    onChange={(e) => setFormData({ ...formData, high_returns: parseFloat(e.target.value) })}
-                    error={formErrors.high_returns}
-                    required
-                    step="0.1"
-                  />
+                <FormField
+                  label="Description"
+                  name="description"
+                  type="textarea"
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  error={formErrors.description}
+                  required
+                  rows={3}
+                  placeholder="Describe the investment approach and suitable investor profile"
+                />
+              </div>
+              
+              <div style={{ marginBottom: '24px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '16px' }}>
+                  Expected Return Rates
+                </h3>
+                <div className="row">
+                  <div className="col-md-4">
+                    <FormField
+                      label="Low Returns (%)"
+                      name="low_returns"
+                      type="number"
+                      value={formData.low_returns}
+                      onChange={(e) => setFormData({ ...formData, low_returns: parseFloat(e.target.value) })}
+                      error={formErrors.low_returns}
+                      required
+                      step="0.1"
+                      placeholder="e.g., 2.5"
+                    />
+                  </div>
+                  
+                  <div className="col-md-4">
+                    <FormField
+                      label="Target Returns (%)"
+                      name="target_returns"
+                      type="number"
+                      value={formData.target_returns}
+                      onChange={(e) => setFormData({ ...formData, target_returns: parseFloat(e.target.value) })}
+                      error={formErrors.target_returns}
+                      required
+                      step="0.1"
+                      placeholder="e.g., 5.0"
+                    />
+                  </div>
+                  
+                  <div className="col-md-4">
+                    <FormField
+                      label="High Returns (%)"
+                      name="high_returns"
+                      type="number"
+                      value={formData.high_returns}
+                      onChange={(e) => setFormData({ ...formData, high_returns: parseFloat(e.target.value) })}
+                      error={formErrors.high_returns}
+                      required
+                      step="0.1"
+                      placeholder="e.g., 7.5"
+                    />
+                  </div>
                 </div>
               </div>
               
-              <div className="row">
-                <div className="col-md-6">
-                  <FormField
-                    label="Volatility Rating (1-10)"
-                    name="volatility_rating"
-                    type="number"
-                    value={formData.volatility_rating}
-                    onChange={(e) => setFormData({ ...formData, volatility_rating: parseInt(e.target.value) })}
-                    min="1"
-                    max="10"
-                  />
-                </div>
-                
-                <div className="col-md-6">
-                  <FormField
-                    label="Max Drawdown (%)"
-                    name="max_drawdown"
-                    type="number"
-                    value={formData.max_drawdown}
-                    onChange={(e) => setFormData({ ...formData, max_drawdown: parseFloat(e.target.value) })}
-                    step="0.1"
-                  />
-                </div>
-              </div>
-              
-              <div className="row">
-                <div className="col-md-6">
-                  <FormField
-                    label="Min Score"
-                    name="min_score"
-                    type="number"
-                    value={formData.min_score || ''}
-                    onChange={(e) => setFormData({ ...formData, min_score: e.target.value ? parseFloat(e.target.value) : null })}
-                  />
-                </div>
-                
-                <div className="col-md-6">
-                  <FormField
-                    label="Max Score"
-                    name="max_score"
-                    type="number"
-                    value={formData.max_score || ''}
-                    onChange={(e) => setFormData({ ...formData, max_score: e.target.value ? parseFloat(e.target.value) : null })}
-                  />
+              <div style={{ marginBottom: '24px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '16px' }}>
+                  Risk Characteristics
+                </h3>
+                <div className="row">
+                  <div className="col-md-6">
+                    <FormField
+                      label="Volatility Rating (1-10)"
+                      name="volatility_rating"
+                      type="number"
+                      value={formData.volatility_rating}
+                      onChange={(e) => setFormData({ ...formData, volatility_rating: parseInt(e.target.value) })}
+                      min="1"
+                      max="10"
+                      placeholder="1 = Low volatility, 10 = High volatility"
+                    />
+                  </div>
+                  
+                  <div className="col-md-6">
+                    <FormField
+                      label="Max Drawdown (%)"
+                      name="max_drawdown"
+                      type="number"
+                      value={formData.max_drawdown}
+                      onChange={(e) => setFormData({ ...formData, max_drawdown: parseFloat(e.target.value) })}
+                      step="0.1"
+                      placeholder="e.g., -15.0"
+                    />
+                  </div>
                 </div>
               </div>
               
-              <FormField
-                label="Color"
-                name="color_code"
-                type="color"
-                value={formData.color_code}
-                onChange={(e) => setFormData({ ...formData, color_code: e.target.value })}
-                style={{ width: '80px' }}
-              />
+              <div style={{ marginBottom: '24px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '16px' }}>
+                  Score Range
+                </h3>
+                <div className="row">
+                  <div className="col-md-6">
+                    <FormField
+                      label="Minimum Score"
+                      name="min_score"
+                      type="number"
+                      value={formData.min_score || ''}
+                      onChange={(e) => setFormData({ ...formData, min_score: e.target.value ? parseFloat(e.target.value) : null })}
+                      placeholder="e.g., 0"
+                    />
+                  </div>
+                  
+                  <div className="col-md-6">
+                    <FormField
+                      label="Maximum Score"
+                      name="max_score"
+                      type="number"
+                      value={formData.max_score || ''}
+                      onChange={(e) => setFormData({ ...formData, max_score: e.target.value ? parseFloat(e.target.value) : null })}
+                      placeholder="e.g., 25"
+                    />
+                  </div>
+                </div>
+              </div>
+              
+              <div style={{ marginBottom: '24px' }}>
+                <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '16px' }}>
+                  Visual Settings
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <FormField
+                    label="Profile Color"
+                    name="color_code"
+                    type="color"
+                    value={formData.color_code}
+                    onChange={(e) => setFormData({ ...formData, color_code: e.target.value })}
+                    style={{ width: '80px' }}
+                  />
+                  <div style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    backgroundColor: formData.color_code,
+                    border: '1px solid #e5e7eb'
+                  }} />
+                </div>
+              </div>
             </form>
-              </div>
-              <div className="modal-footer">
+              <div style={{
+                padding: '24px',
+                borderTop: '1px solid #e5e7eb',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px',
+                backgroundColor: '#f9fafb'
+              }}>
                 <button
                   type="button"
-                  className="btn btn-secondary"
                   onClick={resetForm}
+                  style={{
+                    padding: '10px 20px',
+                    borderRadius: '8px',
+                    border: '1px solid #e5e7eb',
+                    backgroundColor: 'white',
+                    color: '#374151',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#f9fafb';
+                    e.currentTarget.style.borderColor = '#d1d5db';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'white';
+                    e.currentTarget.style.borderColor = '#e5e7eb';
+                  }}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
                   onClick={handleSubmit}
                   disabled={loading}
+                  style={{
+                    padding: '10px 20px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: loading ? '#93bbfc' : '#3b82f6',
+                    color: 'white',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.2s',
+                    opacity: loading ? 0.7 : 1
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!loading) {
+                      e.currentTarget.style.backgroundColor = '#2563eb';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!loading) {
+                      e.currentTarget.style.backgroundColor = '#3b82f6';
+                    }
+                  }}
                 >
-                  {loading ? 'Saving...' : (editingProfile ? 'Update' : 'Create')}
+                  {loading ? 'Saving...' : (editingProfile ? 'Update Profile' : 'Create Profile')}
                 </button>
               </div>
             </div>

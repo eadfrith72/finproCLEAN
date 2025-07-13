@@ -17,6 +17,7 @@ interface KiwiSaverPrintProps {
   formData: any;
   projectionData: any;
   currentDate: Date;
+  firmLogo?: string;
 }
 
 // KiwiSaver Chart Component for Print
@@ -193,7 +194,8 @@ export const KiwiSaverPrint: React.FC<KiwiSaverPrintProps> = ({
   selectedMember, 
   formData, 
   projectionData, 
-  currentDate 
+  currentDate,
+  firmLogo 
 }) => {
     const formatCurrency = (amount: number) => {
       return new Intl.NumberFormat('en-NZ', { 
@@ -412,8 +414,20 @@ export const KiwiSaverPrint: React.FC<KiwiSaverPrintProps> = ({
         `}</style>
 
         <div className="header">
+          {firmLogo && (
+            <img 
+              src={firmLogo} 
+              alt="Firm Logo" 
+              style={{
+                maxHeight: '60px',
+                maxWidth: '200px',
+                objectFit: 'contain',
+                marginBottom: '20px'
+              }}
+            />
+          )}
           <h1>
-            <span style={{ fontSize: '32px' }}>🥝</span>
+            {!firmLogo && <span style={{ fontSize: '32px' }}>🥝</span>}
             KiwiSaver Projection Report
           </h1>
           <div className="subtitle">Prepared for {clientName}</div>

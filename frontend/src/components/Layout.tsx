@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import logoImage from '../assets/logo_black_colour.png';
 
 interface LayoutProps {
   children: ReactNode;
@@ -18,7 +19,52 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
 
   if (showMinimal) {
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: '#f8fafc' }}>
+      <div style={{ minHeight: '100vh', backgroundColor: '#f7f8fb' }}>
+        {/* FinPro Logo in top left */}
+        <div style={{
+          position: 'absolute',
+          top: '20px',
+          left: '40px',
+          zIndex: 10
+        }}>
+          <Link 
+            to="/" 
+            style={{ 
+              display: 'flex',
+              alignItems: 'center',
+              textDecoration: 'none'
+            }}
+          >
+            <img 
+              src="./logo_black_colour.png" 
+              alt="FinPro - Beautiful Financial Advice Software" 
+              style={{ 
+                height: '40px',
+                width: 'auto',
+                display: 'block'
+              }}
+              onError={(e) => {
+                console.error('FinPro logo failed to load from:', e.currentTarget.src);
+                console.log('Attempting alternative path...');
+                
+                // Try alternative path
+                if (e.currentTarget.src.includes('./logo_black_colour.png')) {
+                  e.currentTarget.src = '/logo_black_colour.png';
+                  return;
+                }
+                
+                // Create fallback text if all paths fail
+                const fallback = document.createElement('div');
+                fallback.innerHTML = '<span style="font-family: Raleway, sans-serif; font-size: 24px; font-weight: 700; color: #33b531;">FinPRO</span>';
+                fallback.style.display = 'flex';
+                fallback.style.alignItems = 'center';
+                e.currentTarget.parentNode?.replaceChild(fallback, e.currentTarget);
+              }}
+              onLoad={() => console.log('FinPro logo loaded successfully from:', document.querySelector('img[alt*="FinPro"]')?.src)}
+            />
+          </Link>
+        </div>
+        
         {/* Minimal header with user menu */}
         <div style={{
           position: 'absolute',
@@ -50,7 +96,7 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
               width: '40px',
               height: '40px',
               borderRadius: '50%',
-              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+              background: 'linear-gradient(135deg, #33b531 0%, #28a428 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -75,7 +121,7 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
               transition: 'all 0.2s ease'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.color = '#ef4444';
+              e.currentTarget.style.color = '#33b531';
               e.currentTarget.style.transform = 'scale(1.05)';
             }}
             onMouseLeave={(e) => {
@@ -93,10 +139,10 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
 
   // Regular layout with navigation for non-dashboard pages
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f5f5f5' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: '#f7f8fb' }}>
       <nav style={{ 
         backgroundColor: 'white', 
-        borderBottom: '1px solid #e5e5e5',
+        borderBottom: '1px solid #d8d8d8',
         padding: '0 20px'
       }}>
         <div style={{ 
@@ -111,13 +157,30 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
             <Link 
               to="/" 
               style={{ 
-                fontSize: '20px', 
-                fontWeight: 'bold', 
-                color: '#1f2937',
+                display: 'flex',
+                alignItems: 'center',
                 textDecoration: 'none'
               }}
             >
-              FinPro Modern
+              <img 
+                src="/logo_black_colour.png" 
+                alt="FinPro - Beautiful Financial Advice Software" 
+                style={{ 
+                  height: '40px',
+                  width: 'auto',
+                  display: 'block'
+                }}
+                onError={(e) => {
+                  console.error('FinPro logo failed to load, showing fallback');
+                  // Create fallback text
+                  const fallback = document.createElement('div');
+                  fallback.innerHTML = '<span style="font-family: Raleway, sans-serif; font-size: 24px; font-weight: 700;"><span style="color: #33b531;">Fin</span><span style="color: #2d3748;">PRO</span></span>';
+                  fallback.style.display = 'flex';
+                  fallback.style.alignItems = 'center';
+                  e.currentTarget.parentNode?.replaceChild(fallback, e.currentTarget);
+                }}
+                onLoad={() => console.log('FinPro logo loaded successfully')}
+              />
             </Link>
             <div style={{ marginLeft: '40px', display: 'flex', gap: '30px' }}>
               <button
@@ -125,7 +188,7 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#6b7280',
+                  color: '#33b531',
                   textDecoration: 'none',
                   fontSize: '14px',
                   fontWeight: '500',
@@ -153,7 +216,7 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
               onClick={logout}
               style={{
                 background: 'none',
-                border: '1px solid #e5e7eb',
+                border: '1px solid #d8d8d8',
                 borderRadius: '6px',
                 padding: '8px 16px',
                 fontSize: '14px',
@@ -162,11 +225,11 @@ export default function Layout({ children, minimal = false }: LayoutProps) {
                 transition: 'all 0.2s ease'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#ef4444';
-                e.currentTarget.style.color = '#ef4444';
+                e.currentTarget.style.borderColor = '#33b531';
+                e.currentTarget.style.color = '#33b531';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = '#e5e7eb';
+                e.currentTarget.style.borderColor = '#d8d8d8';
                 e.currentTarget.style.color = '#6b7280';
               }}
             >
