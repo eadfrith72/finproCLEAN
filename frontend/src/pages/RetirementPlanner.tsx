@@ -74,8 +74,37 @@ const formatCurrency = (amount: number) => {
   }).format(amount);
 };
 
+// Helper function to format number with commas for input display
+const formatNumberWithCommas = (value: number | string): string => {
+  if (value === '' || value === 0) return '';
+  const numValue = typeof value === 'string' ? parseFloat(value.replace(/,/g, '')) : value;
+  if (isNaN(numValue)) return '';
+  return numValue.toLocaleString('en-NZ');
+};
+
+// Helper function to parse comma-formatted input back to number
+const parseFormattedNumber = (value: string): number => {
+  if (value === '') return 0;
+  const cleaned = value.replace(/,/g, '');
+  const parsed = parseFloat(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+};
+
 const formatPercent = (value: number) => {
   return `${value.toFixed(1)}%`;
+};
+
+// Helper function to calculate age from date of birth
+const calculateAge = (dateOfBirth: string): number => {
+  if (!dateOfBirth) return 0;
+  const today = new Date();
+  const birthDate = new Date(dateOfBirth);
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDiff = today.getMonth() - birthDate.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    age--;
+  }
+  return age;
 };
 
 const getRiskProfileColor = (profile: string) => {
@@ -96,6 +125,154 @@ const getRiskProfileLabel = (profile: string) => {
   ).join(' ');
 };
 
+// Retirement Chart Component for Print
+const RetirementChartPrint = ({ projection }: { projection: ProjectionData }) => {
+  if (!projection?.scenarios?.target?.yearly_projections) {
+    return null;
+  }
+
+  const targetData = projection.scenarios.target.yearly_projections;
+  const lowData = projection.scenarios.low?.yearly_projections || [];
+  
+  const allValues = [
+    ...targetData.map(y => y.total_assets),
+    ...lowData.map(y => y.total_assets)
+  ];
+  const maxValue = Math.max(...allValues);
+  const safeMaxValue = maxValue > 0 ? maxValue : 1000;
+  
+  const chartWidth = 700;
+  const chartHeight = 350;
+  const padding = 60;
+  
+  const createPath = (data: any[]) => {
+    if (!data || data.length === 0) return '';
+    
+    const points = data.map((yearData, index) => {
+      const value = yearData.total_assets || 0;
+      const x = padding + (index / Math.max(data.length - 1, 1)) * (chartWidth - 2 * padding);
+      const y = chartHeight - padding - (value / safeMaxValue) * (chartHeight - 2 * padding);
+      return `${x},${y}`;
+    });
+    
+    return `M ${points.join(' L ')}`;
+  };
+
+  return (
+    <div style={{ width: '100%', marginTop: '30px', pageBreakInside: 'avoid' }}>
+      <h3 style={{ fontSize: '18px', fontWeight: '600', marginBottom: '20px', color: '#111827' }}>
+        Retirement Projection Chart
+      </h3>
+      <svg 
+        width={chartWidth} 
+        height={chartHeight} 
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        style={{ width: '100%', height: 'auto', maxWidth: `${chartWidth}px` }}>
+        
+        {/* Grid lines */}
+        {[0.2, 0.4, 0.6, 0.8, 1.0].map((ratio) => {
+          const y = chartHeight - padding - ratio * (chartHeight - 2 * padding);
+          return (
+            <line
+              key={ratio}
+              x1={padding}
+              y1={y}
+              x2={chartWidth - padding}
+              y2={y}
+              stroke="#e5e7eb"
+              strokeWidth="1"
+            />
+          );
+        })}
+        
+        {/* Y-axis labels */}
+        {[0, 0.25, 0.5, 0.75, 1.0].map((ratio) => {
+          const y = chartHeight - padding - ratio * (chartHeight - 2 * padding);
+          const value = safeMaxValue * ratio;
+          return (
+            <text
+              key={ratio}
+              x={padding - 10}
+              y={y + 4}
+              textAnchor="end"
+              fontSize="12"
+              fill="#6b7280"
+            >
+              ${Math.round(value / 1000)}k
+            </text>
+          );
+        })}
+        
+        {/* Target returns line */}
+        <path
+          d={createPath(targetData)}
+          fill="none"
+          stroke="#2563eb"
+          strokeWidth="2.5"
+        />
+        
+        {/* Low returns line */}
+        {lowData.length > 0 && (
+          <path
+            d={createPath(lowData)}
+            fill="none"
+            stroke="#dc2626"
+            strokeWidth="2.5"
+          />
+        )}
+        
+        {/* X-axis */}
+        <line
+          x1={padding}
+          y1={chartHeight - padding}
+          x2={chartWidth - padding}
+          y2={chartHeight - padding}
+          stroke="#374151"
+          strokeWidth="1"
+        />
+        
+        {/* Y-axis */}
+        <line
+          x1={padding}
+          y1={padding}
+          x2={padding}
+          y2={chartHeight - padding}
+          stroke="#374151"
+          strokeWidth="1"
+        />
+      </svg>
+      
+      {/* Legend */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
+        gap: '30px',
+        marginTop: '20px',
+        fontSize: '13px'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{
+            width: '20px',
+            height: '3px',
+            backgroundColor: '#2563eb'
+          }} />
+          <span style={{ color: '#111827' }}>Target Scenario</span>
+        </div>
+        {lowData.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{
+              width: '20px',
+              height: '3px',
+              backgroundColor: '#dc2626'
+            }} />
+            <span style={{ color: '#111827' }}>Low Returns Scenario</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Retirement Print Component
 const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionData; currentDate: Date }) => {
   const formatCurrency = (amount: number) => {
@@ -114,6 +291,15 @@ const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionDa
       year: 'numeric'
     }).format(date);
   };
+
+  const formatPercent = (value: number) => {
+    return `${value.toFixed(1)}%`;
+  };
+
+  // Get key data for display
+  const targetProjections = projection.scenarios.target.yearly_projections;
+  const retirementYear = targetProjections.find(y => y.is_retired);
+  const finalYear = targetProjections[targetProjections.length - 1];
 
   return (
     <div className="retirement-print">
@@ -144,6 +330,13 @@ const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionDa
           color: #1f2937;
         }
         
+        .retirement-print .header {
+          text-align: center;
+          border-bottom: 3px solid #3b82f6;
+          padding-bottom: 20px;
+          margin-bottom: 30px;
+        }
+        
         .retirement-print h1 {
           color: #1f2937;
           font-size: 28px;
@@ -151,7 +344,19 @@ const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionDa
           margin-bottom: 8px;
           display: flex;
           align-items: center;
+          justify-content: center;
           gap: 12px;
+        }
+        
+        .retirement-print .subtitle {
+          color: #374151;
+          font-size: 14px;
+          margin-bottom: 4px;
+        }
+        
+        .retirement-print .date {
+          color: #6b7280;
+          font-size: 13px;
         }
         
         .retirement-print h2 {
@@ -162,6 +367,123 @@ const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionDa
           margin-bottom: 16px;
           padding-bottom: 8px;
           border-bottom: 2px solid #e5e7eb;
+        }
+        
+        .retirement-print .summary-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 20px;
+          margin: 24px 0;
+        }
+        
+        .retirement-print .summary-card {
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          border-radius: 12px;
+          padding: 20px;
+          text-align: center;
+        }
+        
+        .retirement-print .summary-card h4 {
+          color: #374151;
+          font-size: 13px;
+          font-weight: 600;
+          margin: 0 0 8px 0;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        
+        .retirement-print .summary-card .value {
+          color: #1f2937;
+          font-size: 24px;
+          font-weight: 700;
+          margin: 0;
+        }
+        
+        .retirement-print .summary-card .subtitle {
+          color: #6b7280;
+          font-size: 12px;
+          margin-top: 4px;
+        }
+        
+        .retirement-print .summary-card.primary {
+          background: #eff6ff;
+          border-color: #3b82f6;
+        }
+        
+        .retirement-print .summary-card.primary .value {
+          color: #3b82f6;
+        }
+        
+        .retirement-print .info-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px;
+          margin: 20px 0;
+        }
+        
+        .retirement-print .info-row {
+          display: flex;
+          justify-content: space-between;
+          padding: 12px 0;
+          border-bottom: 1px solid #f3f4f6;
+        }
+        
+        .retirement-print .info-label {
+          color: #374151;
+          font-size: 14px;
+          font-weight: 500;
+        }
+        
+        .retirement-print .info-value {
+          color: #1f2937;
+          font-size: 14px;
+          font-weight: 600;
+        }
+        
+        .retirement-print .projection-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-top: 20px;
+          font-size: 13px;
+        }
+        
+        .retirement-print .projection-table th {
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          padding: 12px;
+          text-align: left;
+          font-weight: 600;
+          color: #374151;
+        }
+        
+        .retirement-print .projection-table td {
+          border: 1px solid #e5e7eb;
+          padding: 10px 12px;
+          color: #1f2937;
+        }
+        
+        .retirement-print .projection-table tr:nth-child(even) {
+          background: #fafbfc;
+        }
+        
+        .retirement-print .disclaimer {
+          background: #fef3c7;
+          border: 1px solid #fbbf24;
+          border-radius: 8px;
+          padding: 16px;
+          margin: 24px 0;
+          font-size: 13px;
+          color: #78350f;
+        }
+        
+        .retirement-print .footer {
+          margin-top: 40px;
+          padding-top: 20px;
+          border-top: 2px solid #e5e7eb;
+          font-size: 12px;
+          color: #6b7280;
+          text-align: center;
         }
       `}</style>
 
@@ -175,25 +497,125 @@ const RetirementPrint = ({ projection, currentDate }: { projection: ProjectionDa
       </div>
 
       <h2>Executive Summary</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '30px' }}>
-        <div style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', textAlign: 'center' }}>
+      <div className="summary-grid">
+        <div className="summary-card primary">
           <h4>Target Retirement Assets</h4>
-          <div style={{ fontSize: '24px', fontWeight: '700', color: '#3b82f6' }}>
-            {formatCurrency(projection.summary.retirement_assets.target)}
-          </div>
+          <div className="value">{formatCurrency(projection.summary.retirement_assets.target)}</div>
+          <div className="subtitle">at age {projection.client_info.current_age + projection.client_info.years_to_retirement}</div>
         </div>
-        <div style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', textAlign: 'center' }}>
-          <h4>Years to Retirement</h4>
-          <div style={{ fontSize: '24px', fontWeight: '700', color: '#059669' }}>
-            {projection.client_info.years_to_retirement} years
-          </div>
+        <div className="summary-card">
+          <h4>Conservative Projection</h4>
+          <div className="value">{formatCurrency(projection.summary.retirement_assets.low)}</div>
+          <div className="subtitle">low returns scenario</div>
         </div>
-        <div style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', textAlign: 'center' }}>
+        <div className="summary-card">
           <h4>Income Coverage</h4>
-          <div style={{ fontSize: '24px', fontWeight: '700', color: projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#059669' : '#dc2626' }}>
+          <div className="value" style={{ color: projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#059669' : '#dc2626' }}>
             {formatPercent(projection.summary.retirement_income_adequacy.coverage_ratio)}
           </div>
+          <div className="subtitle">of retirement needs</div>
         </div>
+      </div>
+
+      <h2>Client Information</h2>
+      <div className="info-grid">
+        <div>
+          <div className="info-row">
+            <span className="info-label">Name</span>
+            <span className="info-value">{projection.client_info.name}</span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Current Age</span>
+            <span className="info-value">{projection.client_info.current_age} years</span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Target Retirement Age</span>
+            <span className="info-value">{projection.client_info.retirement_age} years</span>
+          </div>
+        </div>
+        <div>
+          <div className="info-row">
+            <span className="info-label">Years to Retirement</span>
+            <span className="info-value">{projection.client_info.years_to_retirement} years</span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Life Expectancy</span>
+            <span className="info-value">{projection.client_info.life_expectancy} years</span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Risk Profile</span>
+            <span className="info-value">{projection.client_info.risk_profile}</span>
+          </div>
+        </div>
+      </div>
+
+      <RetirementChartPrint projection={projection} />
+
+      <h2>Retirement Income Analysis</h2>
+      <div className="info-grid">
+        <div>
+          <div className="info-row">
+            <span className="info-label">Annual Income Needed</span>
+            <span className="info-value">{formatCurrency(projection.summary.retirement_income_adequacy.annual_income)}</span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Annual Expenses</span>
+            <span className="info-value">{formatCurrency(projection.summary.retirement_income_adequacy.annual_expenses)}</span>
+          </div>
+        </div>
+        <div>
+          <div className="info-row">
+            <span className="info-label">Annual Surplus/Deficit</span>
+            <span className="info-value" style={{ color: projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#059669' : '#dc2626' }}>
+              {formatCurrency(projection.summary.retirement_income_adequacy.surplus_deficit)}
+            </span>
+          </div>
+          <div className="info-row">
+            <span className="info-label">Years Funds Last</span>
+            <span className="info-value">{projection.summary.years_funds_last.target} years</span>
+          </div>
+        </div>
+      </div>
+
+      <h2>Scenario Comparison</h2>
+      <table className="projection-table">
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th>Expected Return</th>
+            <th>Final Assets</th>
+            <th>Years Funds Last</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Low Returns</td>
+            <td>{formatPercent(projection.summary.risk_adjusted_returns.low)}</td>
+            <td>{formatCurrency(projection.summary.retirement_assets.low)}</td>
+            <td>{projection.summary.years_funds_last.low} years</td>
+          </tr>
+          <tr>
+            <td>Target Returns</td>
+            <td>{formatPercent(projection.summary.risk_adjusted_returns.target)}</td>
+            <td>{formatCurrency(projection.summary.retirement_assets.target)}</td>
+            <td>{projection.summary.years_funds_last.target} years</td>
+          </tr>
+          <tr>
+            <td>High Returns</td>
+            <td>{formatPercent(projection.summary.risk_adjusted_returns.high)}</td>
+            <td>{formatCurrency(projection.summary.retirement_assets.high)}</td>
+            <td>{projection.summary.years_funds_last.high} years</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="disclaimer">
+        <strong>Important Disclaimer:</strong> This projection is based on assumptions about future investment returns, inflation, and other economic factors. Actual results may vary significantly. Past performance is not indicative of future results. This report should be used for planning purposes only and does not constitute financial advice. Please consult with a qualified financial advisor before making investment decisions.
+      </div>
+
+      <div className="footer">
+        <p>This report was generated on {formatDate(currentDate)} using FinPro retirement planning software.</p>
+        <p>All projections are estimates based on current information and assumptions.</p>
       </div>
     </div>
   );
@@ -222,48 +644,119 @@ export default function RetirementPlanner() {
     return () => document.head.removeChild(style);
   }, []);
   const [activeTab, setActiveTab] = useState<'overview' | 'projections' | 'scenarios' | 'settings' | 'assumptions'>('overview');
-  const [chartScenario, setChartScenario] = useState<'target' | 'all'>('target');
+  const [chartScenario, setChartScenario] = useState<'target' | 'all'>('all'); // Default to scenario comparison
   
-  // Investment settings state (matching old FinPro input fields)
+  // Investment settings state - will be populated from client/firm data
   const [investmentSettings, setInvestmentSettings] = useState({
-    currentInvestments: 100000,
-    preRetirementRiskProfile: 'balanced',
-    retiredRiskProfile: 'conservative',
-    annualContributions: 10000,
-    annualWithdrawals: 40000,
-    retirementAge: 65,
-    inflationRate: 2.5
+    currentInvestments: 0,
+    preRetirementRiskProfile: '',
+    retiredRiskProfile: '',
+    annualContributions: 0,
+    annualWithdrawals: 0,
+    retirementAge: 0,
+    inflationRate: 0
+  });
+
+  // Selected family member to illustrate
+  const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
+
+  // State to track the last calculated settings (initialized with empty settings)
+  const [lastCalculatedSettings, setLastCalculatedSettings] = useState({
+    currentInvestments: 0,
+    preRetirementRiskProfile: '',
+    retiredRiskProfile: '',
+    annualContributions: 0,
+    annualWithdrawals: 0,
+    retirementAge: 0,
+    inflationRate: 0
   });
 
   const { data: projection, isLoading, error, refetch } = useQuery({
     queryKey: ['retirement-projection', clientId],
     queryFn: async () => {
-      console.log('Fetching initial projection with custom parameters');
+      console.log('Fetching projection with parameters:', lastCalculatedSettings);
+      
+      // Don't run if we don't have valid settings yet
+      if (lastCalculatedSettings.currentInvestments === 0 && 
+          lastCalculatedSettings.annualContributions === 0 &&
+          lastCalculatedSettings.retirementAge === 0) {
+        console.log('Skipping projection - no valid settings yet');
+        return null;
+      }
       
       // Use custom parameters from the start to match old finpro behavior
       const response = await axios.post(
         `http://localhost:8002/api/retirement/${clientId}/calculate-with-parameters`,
-        investmentSettings,
+        lastCalculatedSettings,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       console.log('Initial projection response:', response.data);
       return response.data as ProjectionData;
     },
-    enabled: !!clientId && !!token
+    enabled: !!clientId && !!token && lastCalculatedSettings.retirementAge > 0
   });
 
-  const { data: riskComparison } = useQuery({
-    queryKey: ['risk-comparison', clientId],
+
+  // Fetch available risk profiles
+  const { data: riskProfiles } = useQuery({
+    queryKey: ['risk-profiles'],
     queryFn: async () => {
       const response = await axios.get(
-        `http://localhost:8002/api/retirement/${clientId}/compare-risk-scenarios`,
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
+        'http://localhost:8002/api/risk/profiles',
+        { headers: { Authorization: `Bearer ${token}` } }
       );
       return response.data;
     },
-    enabled: !!clientId && !!token && activeTab === 'scenarios'
+    enabled: !!token
+  });
+
+  // Fetch client data for defaults
+  const { data: clientData } = useQuery({
+    queryKey: ['client', clientId],
+    queryFn: async () => {
+      const response = await axios.get(
+        `http://localhost:8002/api/clients/${clientId}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    enabled: !!clientId && !!token
+  });
+
+  // Fetch firm settings for life expectancy and other defaults
+  const { data: firmSettings } = useQuery({
+    queryKey: ['firm-settings'],
+    queryFn: async () => {
+      const response = await axios.get(
+        'http://localhost:8002/api/firm-settings/',
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    enabled: !!token
+  });
+
+  // Fallback defaults if firm settings not loaded yet
+  const defaultSettings = {
+    default_retirement_age: firmSettings?.settings?.default_retirement_age || 65,
+    default_inflation_rate: firmSettings?.settings?.default_inflation_rate || 250, // 2.5% in basis points
+    default_life_expectancy_male: firmSettings?.settings?.default_life_expectancy_male || 81,
+    default_life_expectancy_female: firmSettings?.settings?.default_life_expectancy_female || 85,
+    life_expectancy_smoker_reduction: firmSettings?.settings?.life_expectancy_smoker_reduction || 5,
+    life_expectancy_poor_health_reduction: firmSettings?.settings?.life_expectancy_poor_health_reduction || 10
+  };
+
+  // Fetch family members
+  const { data: familyMembers } = useQuery({
+    queryKey: ['family-members', clientId],
+    queryFn: async () => {
+      const response = await axios.get(
+        `http://localhost:8002/api/clients/${clientId}/family-members`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    enabled: !!clientId && !!token
   });
 
   // Mutation for recalculating with custom parameters
@@ -279,7 +772,7 @@ export default function RetirementPlanner() {
       );
       return response.data;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       console.log('=== Recalculation Response ===');
       console.log('Full response data:', data);
       console.log('Client info:', data?.client_info);
@@ -299,6 +792,8 @@ export default function RetirementPlanner() {
       });
       // Update the query cache with new data
       queryClient.setQueryData(['retirement-projection', clientId], data);
+      // Update lastCalculatedSettings to match the parameters used
+      setLastCalculatedSettings(variables);
     },
     onError: (error: any) => {
       console.error('=== RECALCULATION ERROR ===');
@@ -310,25 +805,164 @@ export default function RetirementPlanner() {
     }
   });
 
-  // Don't auto-load data - let user control the form values
+  // Set default selected member
+  useEffect(() => {
+    if (familyMembers && familyMembers.length > 0 && !selectedMemberId) {
+      // Select the first adult member by default
+      const firstAdult = familyMembers.find((m: any) => m.member_type === 'adult') || familyMembers[0];
+      setSelectedMemberId(firstAdult.id);
+    }
+  }, [familyMembers, selectedMemberId]);
 
-  // Removed automatic recalculation on every change - now only happens on button click
-  // This prevents the screen from refreshing while user is typing
+  // Client properties - for now use null until we implement the endpoint
+  const clientProperties = null;
 
-  if (isLoading) {
+  // Load investment settings from client and firm data
+  useEffect(() => {
+    if (clientData && riskProfiles && riskProfiles.length > 0) {
+      // Get the selected family member's data
+      const selectedMember = familyMembers?.find((m: any) => m.id === selectedMemberId);
+      
+      // Get the client's current risk assessment or use available risk profiles
+      const clientRiskProfile = clientData.risk_assessment?.risk_profile || 
+        riskProfiles?.find((rp: any) => rp.name === 'Medium-High')?.name ||
+        riskProfiles?.[Math.floor(riskProfiles.length / 2)]?.name || // Middle profile
+        'Medium-High';
+      
+      // Get values from client properties (old finpro style) or calculate from client data
+      const initialInvestment = clientProperties?.initial_investment_value || 
+        clientData.investment_accounts?.reduce((sum: number, account: any) => 
+          sum + (account.current_value || 0), 0) || 0;
+      
+      const addPaBeforeRetirement = clientProperties?.add_pa_before_retirement || 
+        clientData.income_streams?.reduce((sum: number, income: any) => {
+          // Convert all income to annual amounts
+          const multiplier = income.frequency === 'weekly' ? 52 : 
+                           income.frequency === 'fortnightly' ? 26 :
+                           income.frequency === 'monthly' ? 12 :
+                           income.frequency === 'quarterly' ? 4 : 1;
+          return sum + ((income.current_amount || 0) * multiplier);
+        }, 0) * 0.1 || 0; // Assume 10% of income as contributions
+      
+      const withdrawPaDuringRetirement = clientProperties?.withdraw_pa_during_retirement || 
+        clientData.expense_categories?.reduce((sum: number, expense: any) => {
+          // Convert all expenses to annual amounts
+          const multiplier = expense.frequency === 'weekly' ? 52 : 
+                           expense.frequency === 'fortnightly' ? 26 :
+                           expense.frequency === 'monthly' ? 12 :
+                           expense.frequency === 'quarterly' ? 4 : 1;
+          return sum + ((expense.retired_amount || expense.current_amount || 0) * multiplier);
+        }, 0) || 0;
+      
+      const newSettings = {
+        currentInvestments: initialInvestment,
+        preRetirementRiskProfile: clientRiskProfile,
+        retiredRiskProfile: riskProfiles?.find((rp: any) => rp.name === 'Low-Medium')?.name ||
+          riskProfiles?.find((rp: any) => rp.name?.toLowerCase().includes('low'))?.name ||
+          riskProfiles?.[0]?.name || 'Low-Medium',
+        annualContributions: addPaBeforeRetirement,
+        annualWithdrawals: withdrawPaDuringRetirement,
+        retirementAge: selectedMember?.expected_retirement_age || clientData.expected_retirement_age || defaultSettings.default_retirement_age || 65,
+        inflationRate: (defaultSettings.default_inflation_rate || 250) / 100 // Convert basis points to percentage
+      };
+      
+      setInvestmentSettings(newSettings);
+      setLastCalculatedSettings(newSettings);
+    }
+  }, [clientData, riskProfiles, familyMembers, selectedMemberId, clientProperties]);
+
+  // Calculate risk scenarios based on current settings and available risk profiles
+  const calculateRiskScenarios = () => {
+    if (!riskProfiles || !lastCalculatedSettings.retirementAge) return [];
+    
+    const currentAge = clientData?.age || 35;
+    const yearsToRetirement = Math.max(0, lastCalculatedSettings.retirementAge - currentAge);
+    const retirementYears = 30; // Assume 30 years in retirement
+    
+    // If already retired or close to retirement, use current investments as starting point
+    if (yearsToRetirement <= 0) {
+      return riskProfiles.map((profile: any) => ({
+        profile: profile.name,
+        description: profile.description || `${profile.name} risk investment strategy`,
+        targetReturn: profile.target_returns,
+        finalAssets: lastCalculatedSettings.currentInvestments,
+        yearsFundsLast: lastCalculatedSettings.annualWithdrawals > 0 
+          ? Math.round(lastCalculatedSettings.currentInvestments / lastCalculatedSettings.annualWithdrawals)
+          : 50 // If no withdrawals, assume funds last 50+ years
+      }));
+    }
+    
+    return riskProfiles.map((profile: any) => {
+      const targetReturn = profile.target_returns / 100; // Convert percentage to decimal
+      const preRetirementReturn = targetReturn;
+      const retirementReturn = targetReturn * 0.8; // Slightly lower returns in retirement
+      
+      // Calculate final assets at retirement
+      const initialInvestment = lastCalculatedSettings.currentInvestments;
+      const annualContributions = lastCalculatedSettings.annualContributions;
+      
+      // Future value of current investments
+      const futureValueCurrent = initialInvestment * Math.pow(1 + preRetirementReturn, yearsToRetirement);
+      
+      // Future value of annual contributions (annuity)
+      const futureValueContributions = annualContributions > 0 && preRetirementReturn > 0 
+        ? annualContributions * ((Math.pow(1 + preRetirementReturn, yearsToRetirement) - 1) / preRetirementReturn)
+        : annualContributions * yearsToRetirement; // Simple calculation if no return or contributions
+      
+      const finalAssets = futureValueCurrent + futureValueContributions;
+      
+      // Calculate how long funds will last in retirement
+      const annualWithdrawals = lastCalculatedSettings.annualWithdrawals;
+      let yearsFundsLast = retirementYears;
+      
+      if (annualWithdrawals > 0) {
+        // Calculate years funds will last with withdrawals and continued growth
+        let remainingAssets = finalAssets;
+        let years = 0;
+        
+        while (remainingAssets > 0 && years < 50) { // Cap at 50 years
+          remainingAssets = remainingAssets * (1 + retirementReturn) - annualWithdrawals;
+          years++;
+        }
+        
+        yearsFundsLast = years;
+      }
+      
+      return {
+        profile: profile.name,
+        description: profile.description || `${profile.name} risk investment strategy`,
+        targetReturn: profile.target_returns,
+        finalAssets: Math.round(finalAssets),
+        yearsFundsLast: Math.round(yearsFundsLast)
+      };
+    });
+  };
+  
+  const riskScenarios = calculateRiskScenarios();
+
+  // IMPORTANT: No automatic recalculation on form changes
+  // - investmentSettings is NOT in the query key to prevent recalc on every keystroke
+  // - lastCalculatedSettings tracks what was actually calculated
+  // - Recalculation only happens when "Update Chart" button is clicked
+  // This prevents flickering and focus loss while user is typing
+
+  if (isLoading || !projection) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px' }}>
         <div style={{ textAlign: 'center' }}>
           <div className="spinner" style={{ marginBottom: '16px' }}></div>
-          <p style={{ color: '#6b7280' }}>Calculating retirement projections...</p>
+          <p style={{ color: '#6b7280' }}>
+            {!projection && investmentSettings.retirementAge === 0 
+              ? 'Loading client data...' 
+              : 'Calculating retirement projections...'}
+          </p>
         </div>
       </div>
     );
   }
 
-  if (error || !projection) {
+  if (error) {
     console.error('Projection error:', error);
-    console.log('Projection data:', projection);
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px' }}>
         <div style={{ textAlign: 'center' }}>
@@ -386,21 +1020,25 @@ export default function RetirementPlanner() {
     console.log('investmentSettings.currentInvestments:', investmentSettings.currentInvestments);
     console.log('recalculateMutation.isSuccess:', recalculateMutation.isSuccess);
     
-    // Use start_balance from backend if available, otherwise use form value
-    const initialInvestment = targetProjections[0]?.start_balance || investmentSettings.currentInvestments;
+    // Get initial investment from form settings for Year 0
+    const initialInvestment = investmentSettings.currentInvestments || 0;
     
-    // Create Year 0 data
+    // Create Year 0 data - this is the starting point
     const year0Data = {
+      year: 0,
       age: currentAge,
       total_assets: initialInvestment,
       annual_income: 0,
-      annual_expenses: 0
+      annual_expenses: 0,
+      is_retired: false,
+      start_balance: initialInvestment
     };
     
-    // Prepend Year 0 to all projections
-    const targetWithYear0 = [year0Data, ...targetProjections];
-    const lowWithYear0 = lowProjections.length > 0 ? [year0Data, ...lowProjections] : [];
-    const highWithYear0 = highProjections.length > 0 ? [year0Data, ...highProjections] : [];
+    // Don't prepend Year 0 - the projections should already include all years
+    // Just use the projections as-is from the backend
+    const targetWithYear0 = targetProjections;
+    const lowWithYear0 = lowProjections;
+    const highWithYear0 = highProjections;
     
     // Get ages including current age
     const ages = targetWithYear0.map(y => y.age);
@@ -411,19 +1049,13 @@ export default function RetirementPlanner() {
       labels: ages,
       datasets: chartScenario === 'all' ? [
         {
-          label: 'Optimistic Scenario',
-          data: highWithYear0.map(y => y.total_assets),
-          color: '#10b981',
-          type: 'assets'
-        },
-        {
-          label: 'Target Scenario', 
+          label: 'Target Returns', 
           data: targetWithYear0.map(y => y.total_assets),
           color: '#3b82f6',
           type: 'assets'
         },
         {
-          label: 'Conservative Scenario',
+          label: 'Low Returns',
           data: lowWithYear0.map(y => y.total_assets),
           color: '#ef4444',
           type: 'assets'
@@ -792,23 +1424,24 @@ export default function RetirementPlanner() {
             </>
           )}
 
-          {/* Legend - Bottom */}
+          {/* Legend - Bottom with improved spacing */}
           <g transform={`translate(${padding.left}, ${chartHeight - padding.bottom + 40})`}>
             {data.datasets.map((dataset: any, index: number) => (
-              <g key={index} transform={`translate(${index * 120}, 0)`}>
+              <g key={index} transform={`translate(${index * 180}, 0)`}>
                 <rect
                   x="0"
-                  y="0"
-                  width="20"
-                  height="3"
+                  y="-2"
+                  width="24"
+                  height="4"
                   fill={dataset.color}
+                  rx="2"
                 />
                 <text
-                  x="25"
-                  y="5"
-                  fontSize="12"
+                  x="30"
+                  y="4"
+                  fontSize="13"
                   fill="#374151"
-                  fontWeight="500"
+                  fontWeight="600"
                 >
                   {dataset.label}
                 </text>
@@ -816,22 +1449,22 @@ export default function RetirementPlanner() {
             ))}
             {/* Retirement line legend */}
             {retirementIndex >= 0 && (
-              <g transform={`translate(${data.datasets.length * 120}, 0)`}>
+              <g transform={`translate(${data.datasets.length * 180}, 0)`}>
                 <line
                   x1="0"
-                  y1="2"
-                  x2="20"
-                  y2="2"
+                  y1="0"
+                  x2="24"
+                  y2="0"
                   stroke="#f59e0b"
-                  strokeWidth="2"
-                  strokeDasharray="5,5"
+                  strokeWidth="3"
+                  strokeDasharray="6,4"
                 />
                 <text
-                  x="25"
-                  y="5"
-                  fontSize="12"
+                  x="30"
+                  y="4"
+                  fontSize="13"
                   fill="#374151"
-                  fontWeight="500"
+                  fontWeight="600"
                 >
                   Retirement Age
                 </text>
@@ -929,9 +1562,38 @@ export default function RetirementPlanner() {
             }}>
               Retirement Planning
             </h1>
-            <p style={{ color: '#6b7280', fontSize: '16px', margin: 0 }}>
-              Comprehensive retirement projections for {projection.client_info.name}
-            </p>
+            <div>
+              <p style={{ color: '#6b7280', fontSize: '16px', margin: '0 0 12px 0' }}>
+                Comprehensive retirement projections
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <span style={{ color: '#6b7280', fontSize: '14px', fontWeight: '500' }}>
+                  Show projection for:
+                </span>
+                {familyMembers?.map((member: any) => (
+                  <button
+                    key={member.id}
+                    onClick={() => setSelectedMemberId(member.id)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: '8px',
+                      border: selectedMemberId === member.id ? '2px solid #3b82f6' : '2px solid #e5e7eb',
+                      background: selectedMemberId === member.id 
+                        ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
+                        : 'white',
+                      color: selectedMemberId === member.id ? 'white' : '#374151',
+                      fontSize: '14px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {member.first_name} {member.last_name}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
             <div style={{
@@ -963,44 +1625,132 @@ export default function RetirementPlanner() {
             >
               📄 Generate Report
             </button>
-            <button 
-              onClick={() => console.log('Full projection data:', projection)}
-              style={{
-                padding: '10px 20px',
-                borderRadius: '8px',
-                border: '1px solid #d1d5db',
-                background: 'white',
-                color: '#374151',
-                fontSize: '14px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              🔍 Debug Data
-            </button>
           </div>
         </div>
         
         {/* Client Summary */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #f3f4f6' }}>
-            <span style={{ color: '#6b7280', fontWeight: '500' }}>Current Age</span>
-            <span style={{ color: '#1f2937', fontWeight: '600' }}>{projection.client_info.current_age} years</span>
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
+          gap: '24px', 
+          maxWidth: '100%',
+          marginTop: '20px'
+        }}>
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center', 
+            padding: '16px 20px', 
+            backgroundColor: '#f9fafb',
+            borderRadius: '8px',
+            border: '1px solid #e5e7eb'
+          }}>
+            <span style={{ color: '#6b7280', fontWeight: '500', fontSize: '14px' }}>Current Age</span>
+            <span style={{ color: '#1f2937', fontWeight: '700', fontSize: '16px' }}>
+              {(() => {
+                const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                
+                // Get actual age from family member
+                const age = selectedMember?.age || 
+                           selectedMember?.current_age || 
+                           (selectedMember?.date_of_birth ? 
+                             new Date().getFullYear() - new Date(selectedMember.date_of_birth).getFullYear() : 
+                             null) ||
+                           projection.client_info.current_age || 'N/A';
+                
+                return age;
+              })()} years
+            </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #f3f4f6' }}>
-            <span style={{ color: '#6b7280', fontWeight: '500' }}>Retirement Age</span>
-            <span style={{ color: '#1f2937', fontWeight: '600' }}>{projection.client_info.retirement_age} years</span>
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center', 
+            padding: '16px 20px', 
+            backgroundColor: '#f9fafb',
+            borderRadius: '8px',
+            border: '1px solid #e5e7eb'
+          }}>
+            <span style={{ color: '#6b7280', fontWeight: '500', fontSize: '14px' }}>Retirement Age</span>
+            <span style={{ color: '#1f2937', fontWeight: '700', fontSize: '16px' }}>
+              {(() => {
+                const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                
+                // Get retirement age from family member or use default
+                const retirementAge = selectedMember?.expected_retirement_age || 
+                                    selectedMember?.retirement_age ||
+                                    selectedMember?.target_retirement_age ||
+                                    projection.client_info.retirement_age || 65;
+                
+                return retirementAge;
+              })()} years
+            </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #f3f4f6' }}>
-            <span style={{ color: '#6b7280', fontWeight: '500' }}>Years to Retirement</span>
-            <span style={{ color: '#1f2937', fontWeight: '600' }}>{projection.client_info.years_to_retirement} years</span>
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center', 
+            padding: '16px 20px', 
+            backgroundColor: '#f9fafb',
+            borderRadius: '8px',
+            border: '1px solid #e5e7eb'
+          }}>
+            <span style={{ color: '#6b7280', fontWeight: '500', fontSize: '14px' }}>Years to Retirement</span>
+            <span style={{ color: '#1f2937', fontWeight: '700', fontSize: '16px' }}>
+              {(() => {
+                const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                
+                // Get actual age from family member
+                const currentAge = selectedMember?.age || 
+                                  selectedMember?.current_age || 
+                                  (selectedMember?.date_of_birth ? 
+                                    new Date().getFullYear() - new Date(selectedMember.date_of_birth).getFullYear() : 
+                                    null) ||
+                                  projection.client_info.current_age || 30;
+                
+                // Get retirement age (using default 65 if not set for individual)
+                const retirementAge = selectedMember?.expected_retirement_age || 
+                                    selectedMember?.retirement_age ||
+                                    selectedMember?.target_retirement_age ||
+                                    projection.client_info.retirement_age || 65;
+                
+                return Math.max(0, retirementAge - currentAge);
+              })()} years
+            </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #f3f4f6' }}>
-            <span style={{ color: '#6b7280', fontWeight: '500' }}>Life Expectancy</span>
-            <span style={{ color: '#1f2937', fontWeight: '600' }}>{projection.client_info.life_expectancy} years</span>
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center', 
+            padding: '16px 20px', 
+            backgroundColor: '#f9fafb',
+            borderRadius: '8px',
+            border: '1px solid #e5e7eb'
+          }}>
+            <span style={{ color: '#6b7280', fontWeight: '500', fontSize: '14px' }}>Life Expectancy</span>
+            <span style={{ color: '#1f2937', fontWeight: '700', fontSize: '16px' }}>
+              {(() => {
+                const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                
+                // Calculate life expectancy based on gender using firm assumptions
+                const gender = selectedMember?.gender || selectedMember?.sex;
+                let baseLifeExpectancy;
+                
+                if (gender === 'female' || gender === 'f' || gender === 'Female') {
+                  baseLifeExpectancy = defaultSettings.default_life_expectancy_female;
+                } else if (gender === 'male' || gender === 'm' || gender === 'Male') {
+                  baseLifeExpectancy = defaultSettings.default_life_expectancy_male;
+                } else {
+                  // No gender specified - use average of male/female
+                  baseLifeExpectancy = Math.round((defaultSettings.default_life_expectancy_male + defaultSettings.default_life_expectancy_female) / 2);
+                }
+                
+                // TODO: Apply health modifiers if captured (smoking, health status)
+                // e.g., if (selectedMember?.is_smoker) baseLifeExpectancy -= defaultSettings.life_expectancy_smoker_reduction;
+                
+                return baseLifeExpectancy;
+              })()} years
+            </span>
           </div>
         </div>
       </div>
@@ -1128,24 +1878,6 @@ export default function RetirementPlanner() {
           Risk Scenarios
         </button>
         <button
-          onClick={() => setActiveTab('settings')}
-          style={{
-            padding: '10px 20px',
-            border: 'none',
-            borderRadius: '8px',
-            fontSize: '14px',
-            fontWeight: '600',
-            color: activeTab === 'settings' ? 'white' : '#6b7280',
-            background: activeTab === 'settings' 
-              ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
-              : 'transparent',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease'
-          }}
-        >
-          Investment Settings
-        </button>
-        <button
           onClick={() => setActiveTab('assumptions')}
           style={{
             padding: '10px 20px',
@@ -1170,8 +1902,8 @@ export default function RetirementPlanner() {
         <div>
           {/* Investment Settings & Chart Side by Side */}
           <div style={{ 
-            display: 'grid', 
-            gridTemplateColumns: '280px 1fr', 
+            display: 'flex',
+            flexDirection: window.innerWidth > 768 ? 'row' : 'column',
             gap: '16px', 
             marginBottom: '30px',
             maxWidth: '100%',
@@ -1186,26 +1918,38 @@ export default function RetirementPlanner() {
               boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
               border: '1px solid #f1f5f9',
               height: 'fit-content',
-              minWidth: '0' // Prevent overflow
+              width: window.innerWidth > 768 ? '280px' : '100%',
+              minWidth: '260px',
+              maxWidth: '100%',
+              flexShrink: 0,
+              boxSizing: 'border-box'
             }}>
               <h3 style={{ fontSize: '15px', fontWeight: '600', color: '#1f2937', marginBottom: '14px' }}>
                 💰 Investment Settings
               </h3>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+
+
                 {/* Current Investments */}
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#374151', marginBottom: '5px' }}>
                     Current investments ($)
                   </label>
                   <input
-                    type="number"
-                    value={investmentSettings.currentInvestments}
+                    type="text"
+                    value={formatNumberWithCommas(investmentSettings.currentInvestments)}
                     onChange={(e) => {
-                      const value = parseFloat(e.target.value) || 0;
+                      const value = parseFormattedNumber(e.target.value);
                       console.log('Current investments changed to:', value);
                       setInvestmentSettings(prev => ({ ...prev, currentInvestments: value }));
                     }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#3b82f6';
+                      // Select all text on focus for easy replacement
+                      e.target.select();
+                    }}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                     className="no-spinner"
                     style={{
                       width: '100%',
@@ -1231,9 +1975,14 @@ export default function RetirementPlanner() {
                     Add annually before retirement ($)
                   </label>
                   <input
-                    type="number"
-                    value={investmentSettings.annualContributions}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualContributions: parseFloat(e.target.value) || 0 }))}
+                    type="text"
+                    value={formatNumberWithCommas(investmentSettings.annualContributions)}
+                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualContributions: parseFormattedNumber(e.target.value) }))}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#3b82f6';
+                      e.target.select();
+                    }}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                     className="no-spinner"
                     style={{
                       width: '100%',
@@ -1259,9 +2008,14 @@ export default function RetirementPlanner() {
                     Withdraw annually in retirement ($)
                   </label>
                   <input
-                    type="number"
-                    value={investmentSettings.annualWithdrawals}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualWithdrawals: parseFloat(e.target.value) || 0 }))}
+                    type="text"
+                    value={formatNumberWithCommas(investmentSettings.annualWithdrawals)}
+                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualWithdrawals: parseFormattedNumber(e.target.value) }))}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#3b82f6';
+                      e.target.select();
+                    }}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                     className="no-spinner"
                     style={{
                       width: '100%',
@@ -1307,12 +2061,15 @@ export default function RetirementPlanner() {
                       boxSizing: 'border-box'
                     }}
                   >
-                    <option value="conservative">Conservative</option>
-                    <option value="moderate_conservative">Moderate Conservative</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="moderate_growth">Moderate Growth</option>
-                    <option value="growth">Growth</option>
-                    <option value="aggressive_growth">Aggressive Growth</option>
+                    {riskProfiles ? (
+                      riskProfiles.map((profile: any) => (
+                        <option key={profile.id} value={profile.name}>
+                          {profile.name} ({profile.target_returns}%)
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">Loading...</option>
+                    )}
                   </select>
                 </div>
 
@@ -1341,12 +2098,15 @@ export default function RetirementPlanner() {
                       boxSizing: 'border-box'
                     }}
                   >
-                    <option value="conservative">Conservative</option>
-                    <option value="moderate_conservative">Moderate Conservative</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="moderate_growth">Moderate Growth</option>
-                    <option value="growth">Growth</option>
-                    <option value="aggressive_growth">Aggressive Growth</option>
+                    {riskProfiles ? (
+                      riskProfiles.map((profile: any) => (
+                        <option key={profile.id} value={profile.name}>
+                          {profile.name} ({profile.target_returns}%)
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">Loading...</option>
+                    )}
                   </select>
                 </div>
 
@@ -1390,27 +2150,34 @@ export default function RetirementPlanner() {
                     console.log('Retirement Risk:', investmentSettings.retiredRiskProfile);
                     console.log('Retirement Age:', investmentSettings.retirementAge);
                     console.log('Full settings object:', investmentSettings);
-                    recalculateMutation.mutate(investmentSettings);
+                    recalculateMutation.mutate({
+                      ...investmentSettings,
+                      familyMemberId: selectedMemberId
+                    });
                   }}
                   disabled={recalculateMutation.isPending}
                   style={{
                     width: '100%',
-                    padding: '12px 16px',
+                    padding: '12px 8px',
                     borderRadius: '6px',
                     border: 'none',
                     background: recalculateMutation.isPending 
                       ? 'linear-gradient(135deg, #9ca3af 0%, #6b7280 100%)'
                       : 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
                     color: 'white',
-                    fontSize: '14px',
+                    fontSize: '13px',
                     fontWeight: '600',
                     cursor: recalculateMutation.isPending ? 'not-allowed' : 'pointer',
                     opacity: recalculateMutation.isPending ? 0.7 : 1,
                     marginTop: '8px',
-                    transition: 'all 0.2s ease'
+                    transition: 'all 0.2s ease',
+                    boxSizing: 'border-box',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
                   }}
                 >
-                  {recalculateMutation.isPending ? '⏳ Calculating...' : '🔄 Update Chart'}
+                  {recalculateMutation.isPending ? '⏳ Calc...' : '🔄 Update'}
                 </button>
               </div>
             </div>
@@ -1423,51 +2190,55 @@ export default function RetirementPlanner() {
               boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
               border: '1px solid #f1f5f9',
               minHeight: '480px',
-              width: '100%',
+              flex: '1',
               minWidth: '0',
-              overflow: 'auto',
-              maxWidth: 'calc(100vw - 320px)'
+              overflow: 'hidden',
+              boxSizing: 'border-box'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <h3 style={{ fontSize: '15px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                <h3 style={{ fontSize: '15px', fontWeight: '600', color: '#1f2937', margin: 0, flex: '1 1 200px' }}>
                   📈 Retirement Projection
                 </h3>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    onClick={() => setChartScenario('target')}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '5px',
-                      border: '1px solid #d1d5db',
-                      background: chartScenario === 'target' 
-                        ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)' 
-                        : 'white',
-                      color: chartScenario === 'target' ? 'white' : '#374151',
-                      fontSize: '11px',
-                      fontWeight: '500',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    Assets + Cash Flow
-                  </button>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', flex: '0 0 auto', minWidth: '0' }}>
                   <button
                     onClick={() => setChartScenario('all')}
                     style={{
-                      padding: '5px 10px',
-                      borderRadius: '5px',
-                      border: '1px solid #d1d5db',
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #e5e7eb',
                       background: chartScenario === 'all' 
                         ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)' 
                         : 'white',
                       color: chartScenario === 'all' ? 'white' : '#374151',
-                      fontSize: '11px',
+                      fontSize: '12px',
                       fontWeight: '500',
                       cursor: 'pointer',
-                      transition: 'all 0.2s ease'
+                      transition: 'all 0.2s ease',
+                      whiteSpace: 'nowrap',
+                      minWidth: 'fit-content'
                     }}
                   >
-                    Scenario Comparison
+                    🎯 Scenarios
+                  </button>
+                  <button
+                    onClick={() => setChartScenario('target')}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #e5e7eb',
+                      background: chartScenario === 'target' 
+                        ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)' 
+                        : 'white',
+                      color: chartScenario === 'target' ? 'white' : '#374151',
+                      fontSize: '12px',
+                      fontWeight: '500',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      whiteSpace: 'nowrap',
+                      minWidth: 'fit-content'
+                    }}
+                  >
+                    📊 Cash Flow
                   </button>
                 </div>
               </div>
@@ -1704,40 +2475,44 @@ export default function RetirementPlanner() {
             border: '1px solid #f1f5f9',
             marginBottom: '20px'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0, minWidth: '200px' }}>
                 📈 Asset Projection Chart
               </h3>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <button
                   onClick={() => setChartScenario('target')}
                   style={{
-                    padding: '6px 12px',
+                    padding: '6px 10px',
                     border: '1px solid #e5e7eb',
                     borderRadius: '6px',
-                    fontSize: '13px',
+                    fontSize: '12px',
                     fontWeight: '500',
                     color: chartScenario === 'target' ? 'white' : '#6b7280',
                     backgroundColor: chartScenario === 'target' ? '#3b82f6' : 'white',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    minWidth: 'fit-content'
                   }}
                 >
-                  📊 Assets + Cash Flow
+                  📊 Cash Flow
                 </button>
                 <button
                   onClick={() => setChartScenario('all')}
                   style={{
-                    padding: '6px 12px',
+                    padding: '6px 10px',
                     border: '1px solid #e5e7eb',
                     borderRadius: '6px',
-                    fontSize: '13px',
+                    fontSize: '12px',
                     fontWeight: '500',
                     color: chartScenario === 'all' ? 'white' : '#6b7280',
                     backgroundColor: chartScenario === 'all' ? '#3b82f6' : 'white',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    minWidth: 'fit-content'
                   }}
                 >
-                  🎯 Scenario Comparison
+                  🎯 Scenarios
                 </button>
               </div>
             </div>
@@ -1757,23 +2532,23 @@ export default function RetirementPlanner() {
             <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '20px' }}>
               📊 Year-by-Year Projection (Target Scenario)
             </h3>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{ overflowX: 'auto', maxHeight: '600px', overflowY: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
               <table style={{ width: '100%', fontSize: '14px' }}>
-                <thead>
+                <thead style={{ position: 'sticky', top: 0, backgroundColor: '#f8fafc', zIndex: 10 }}>
                   <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
-                    <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151' }}>Age</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Gross Income</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Tax Paid</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Net Income</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Annual Expenses</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Net Cashflow</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Investment Returns</th>
-                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Total Assets</th>
-                    <th style={{ padding: '12px', textAlign: 'center', fontWeight: '600', color: '#374151' }}>Status</th>
+                    <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Age</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Gross Income</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Tax Paid</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Net Income</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Annual Expenses</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Net Cashflow</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Investment Returns</th>
+                    <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Total Assets</th>
+                    <th style={{ padding: '12px', textAlign: 'center', fontWeight: '600', color: '#374151', backgroundColor: '#f8fafc' }}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {projection.scenarios.target.yearly_projections.slice(0, 10).map((year) => (
+                  {projection.scenarios.target.yearly_projections.map((year) => (
                     <tr key={year.year} style={{ borderBottom: '1px solid #f3f4f6' }}>
                       <td style={{ padding: '12px', fontWeight: '500' }}>{year.age}</td>
                       <td style={{ padding: '12px', textAlign: 'right' }}>{formatCurrency(year.gross_income || year.annual_income)}</td>
@@ -1808,19 +2583,17 @@ export default function RetirementPlanner() {
                   ))}
                 </tbody>
               </table>
-              {projection.scenarios.target.yearly_projections.length > 10 && (
-                <div style={{ 
-                  padding: '16px', 
-                  textAlign: 'center', 
-                  color: '#6b7280', 
-                  fontSize: '14px',
-                  backgroundColor: '#f9fafb',
-                  borderRadius: '8px',
-                  marginTop: '16px'
-                }}>
-                  📋 Showing first 10 years of {projection.scenarios.target.yearly_projections.length} total years projected
-                </div>
-              )}
+              <div style={{ 
+                padding: '16px', 
+                textAlign: 'center', 
+                color: '#6b7280', 
+                fontSize: '14px',
+                backgroundColor: '#f9fafb',
+                borderRadius: '8px',
+                marginTop: '16px'
+              }}>
+                📋 Showing all {projection.scenarios.target.yearly_projections.length} years projected (scroll to view more)
+              </div>
             </div>
           </div>
         </div>
@@ -1841,17 +2614,22 @@ export default function RetirementPlanner() {
             </h3>
             <p style={{ color: '#6b7280', marginBottom: '24px', fontSize: '14px' }}>
               Compare retirement outcomes across different risk profiles to understand the impact of investment strategy on your retirement goals.
+              {projection && lastCalculatedSettings.retirementAge > 0 && (
+                <span style={{ display: 'block', marginTop: '8px', fontStyle: 'italic' }}>
+                  Current projection: {formatCurrency(projection.summary.retirement_assets.target)} at retirement
+                </span>
+              )}
             </p>
-            {riskComparison && (
+            {riskScenarios.length > 0 ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
-                {Object.entries(riskComparison).map(([profile, data]: [string, any]) => (
+                {riskScenarios.map((scenario) => (
                   <div 
-                    key={profile}
+                    key={scenario.profile}
                     style={{
                       padding: '24px',
                       borderRadius: '16px',
-                      background: `linear-gradient(135deg, ${getRiskProfileColor(profile)}15 0%, ${getRiskProfileColor(profile)}08 100%)`,
-                      border: `2px solid ${getRiskProfileColor(profile)}30`,
+                      background: `linear-gradient(135deg, ${getRiskProfileColor(scenario.profile)}15 0%, ${getRiskProfileColor(scenario.profile)}08 100%)`,
+                      border: `2px solid ${getRiskProfileColor(scenario.profile)}30`,
                       position: 'relative',
                       overflow: 'hidden'
                     }}
@@ -1863,41 +2641,66 @@ export default function RetirementPlanner() {
                       width: '60px',
                       height: '60px',
                       borderRadius: '50%',
-                      background: `${getRiskProfileColor(profile)}20`,
+                      background: `${getRiskProfileColor(scenario.profile)}20`,
                       opacity: 0.5
                     }}></div>
                     <h4 style={{ 
                       fontSize: '18px', 
                       fontWeight: '700', 
-                      color: getRiskProfileColor(profile),
-                      marginBottom: '16px',
+                      color: getRiskProfileColor(scenario.profile),
+                      marginBottom: '8px',
                       position: 'relative',
                       zIndex: 1
                     }}>
-                      {getRiskProfileLabel(profile)}
+                      {getRiskProfileLabel(scenario.profile)}
                     </h4>
+                    <p style={{
+                      fontSize: '12px',
+                      color: '#6b7280',
+                      marginBottom: '16px',
+                      position: 'relative',
+                      zIndex: 1,
+                      lineHeight: '1.4'
+                    }}>
+                      {scenario.description}
+                    </p>
                     <div style={{ display: 'grid', gap: '16px', position: 'relative', zIndex: 1 }}>
                       <div>
-                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Final Assets</span>
-                        <div style={{ fontSize: '24px', fontWeight: '700', color: '#1f2937', marginTop: '4px' }}>
-                          {formatCurrency(data.final_assets)}
+                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Target Return Rate</span>
+                        <div style={{ fontSize: '20px', fontWeight: '700', color: getRiskProfileColor(scenario.profile), marginTop: '4px' }}>
+                          {formatPercent(scenario.targetReturn)}
                         </div>
                       </div>
                       <div>
-                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Years Funds Last</span>
+                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Assets at Retirement</span>
                         <div style={{ fontSize: '24px', fontWeight: '700', color: '#1f2937', marginTop: '4px' }}>
-                          {data.years_funds_last} years
+                          {formatCurrency(scenario.finalAssets)}
                         </div>
                       </div>
                       <div>
-                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Average Return</span>
-                        <div style={{ fontSize: '24px', fontWeight: '700', color: getRiskProfileColor(profile), marginTop: '4px' }}>
-                          {formatPercent(data.average_return)}
+                        <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Estimated Fund Duration</span>
+                        <div style={{ fontSize: '24px', fontWeight: '700', color: '#1f2937', marginTop: '4px' }}>
+                          {scenario.yearsFundsLast} years
                         </div>
                       </div>
                     </div>
                   </div>
                 ))}
+              </div>
+            ) : (
+              <div style={{
+                background: 'linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)',
+                borderRadius: '12px',
+                padding: '24px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '48px', marginBottom: '16px' }}>📊</div>
+                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>
+                  Calculate Scenarios
+                </h4>
+                <p style={{ color: '#6b7280', fontSize: '14px' }}>
+                  Set your investment parameters and click "Update Chart" to see risk scenario comparisons.
+                </p>
               </div>
             )}
           </div>
@@ -1931,243 +2734,6 @@ export default function RetirementPlanner() {
         </div>
       )}
 
-      {activeTab === 'settings' && (
-        <div>
-          <div style={{
-            backgroundColor: 'white',
-            borderRadius: '16px',
-            padding: '24px',
-            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
-            border: '1px solid #f1f5f9',
-            marginBottom: '20px'
-          }}>
-            <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '20px' }}>
-              💰 Investment & Savings Details
-            </h3>
-            <p style={{ color: '#6b7280', marginBottom: '24px', fontSize: '14px' }}>
-              Configure the investment parameters that drive your retirement projections. These settings match the input fields from the original FinPro system.
-            </p>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
-              {/* Current Investments */}
-              <div style={{
-                background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
-                borderRadius: '16px',
-                padding: '20px',
-                border: '1px solid #bae6fd'
-              }}>
-                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#0c4a6e', marginBottom: '16px' }}>
-                  Current Investments
-                </h4>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Current value of investments available for retirement
-                  </label>
-                  <input
-                    type="number"
-                    value={investmentSettings.currentInvestments}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, currentInvestments: parseFloat(e.target.value) || 0 }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                    placeholder="$0"
-                  />
-                </div>
-              </div>
-
-              {/* Risk Profiles */}
-              <div style={{
-                background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
-                borderRadius: '16px',
-                padding: '20px',
-                border: '1px solid #bbf7d0'
-              }}>
-                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#14532d', marginBottom: '16px' }}>
-                  Risk Profiles
-                </h4>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Pre-retirement risk profile
-                  </label>
-                  <select
-                    value={investmentSettings.preRetirementRiskProfile}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, preRetirementRiskProfile: e.target.value }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                  >
-                    <option value="conservative">Conservative</option>
-                    <option value="moderate_conservative">Moderate Conservative</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="moderate_growth">Moderate Growth</option>
-                    <option value="growth">Growth</option>
-                    <option value="aggressive_growth">Aggressive Growth</option>
-                  </select>
-                </div>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Retired risk profile
-                  </label>
-                  <select
-                    value={investmentSettings.retiredRiskProfile}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, retiredRiskProfile: e.target.value }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                  >
-                    <option value="conservative">Conservative</option>
-                    <option value="moderate_conservative">Moderate Conservative</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="moderate_growth">Moderate Growth</option>
-                    <option value="growth">Growth</option>
-                    <option value="aggressive_growth">Aggressive Growth</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Annual Contributions */}
-              <div style={{
-                background: 'linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%)',
-                borderRadius: '16px',
-                padding: '20px',
-                border: '1px solid #fed7aa'
-              }}>
-                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#92400e', marginBottom: '16px' }}>
-                  Contributions & Withdrawals
-                </h4>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Add P.A. before retirement
-                  </label>
-                  <input
-                    type="number"
-                    value={investmentSettings.annualContributions}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualContributions: parseFloat(e.target.value) || 0 }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                    placeholder="$0"
-                  />
-                </div>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Withdraw P.A. during retirement
-                  </label>
-                  <input
-                    type="number"
-                    value={investmentSettings.annualWithdrawals}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualWithdrawals: parseFloat(e.target.value) || 0 }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                    placeholder="$0"
-                  />
-                </div>
-              </div>
-
-              {/* Other Settings */}
-              <div style={{
-                background: 'linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)',
-                borderRadius: '16px',
-                padding: '20px',
-                border: '1px solid #d8b4fe'
-              }}>
-                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#6b21a8', marginBottom: '16px' }}>
-                  Other Settings
-                </h4>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Retirement age
-                  </label>
-                  <input
-                    type="number"
-                    value={investmentSettings.retirementAge}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, retirementAge: parseInt(e.target.value) || 65 }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                    min="50"
-                    max="80"
-                  />
-                </div>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: '#374151', marginBottom: '8px' }}>
-                    Inflation rate (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={investmentSettings.inflationRate}
-                    onChange={(e) => setInvestmentSettings(prev => ({ ...prev, inflationRate: parseFloat(e.target.value) || 2.5 }))}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                    min="0"
-                    max="10"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div style={{ marginTop: '24px', textAlign: 'center' }}>
-              <button
-                onClick={() => {
-                  console.log('Updating calculations with settings:', investmentSettings);
-                  recalculateMutation.mutate(investmentSettings);
-                }}
-                disabled={recalculateMutation.isPending}
-                style={{
-                  padding: '12px 24px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: recalculateMutation.isPending 
-                    ? 'linear-gradient(135deg, #9ca3af 0%, #6b7280 100%)'
-                    : 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-                  color: 'white',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  cursor: recalculateMutation.isPending ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  margin: '0 auto',
-                  opacity: recalculateMutation.isPending ? 0.7 : 1
-                }}
-              >
-                {recalculateMutation.isPending ? '⏳ Calculating...' : '🔄 Recalculate Projections'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {activeTab === 'assumptions' && (
         <div>
@@ -2187,6 +2753,59 @@ export default function RetirementPlanner() {
             </p>
             
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '30px' }}>
+              {/* Personal Information for Selected Family Member */}
+              <div style={{
+                background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                borderRadius: '16px',
+                padding: '24px',
+                border: '1px solid #f59e0b'
+              }}>
+                <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#92400e', marginBottom: '16px' }}>
+                  👤 Personal Assumptions ({(() => {
+                    const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                    return selectedMember?.first_name || 'Current Member';
+                  })()})
+                </h4>
+                <div style={{ display: 'grid', gap: '16px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#a16207', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Current Age
+                    </label>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#92400e', marginTop: '4px' }}>
+                      {(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        if (selectedMember?.date_of_birth) {
+                          return calculateAge(selectedMember.date_of_birth);
+                        }
+                        return clientData?.age || 'N/A';
+                      })()} years
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#a16207', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Target Retirement Age
+                    </label>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#92400e', marginTop: '4px' }}>
+                      {(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        return selectedMember?.expected_retirement_age || defaultSettings.default_retirement_age || 65;
+                      })()} years
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#a16207', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Gender
+                    </label>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#92400e', marginTop: '4px' }}>
+                      {(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        const gender = selectedMember?.gender || selectedMember?.sex;
+                        return gender ? (gender.charAt(0).toUpperCase() + gender.slice(1)) : 'Not specified';
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div style={{
                 background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
                 borderRadius: '16px',
@@ -2202,21 +2821,48 @@ export default function RetirementPlanner() {
                       Inflation Rate
                     </label>
                     <div style={{ fontSize: '20px', fontWeight: '700', color: '#0c4a6e', marginTop: '4px' }}>
-                      {formatPercent(projection.assumptions.inflation_rate)}
+                      {formatPercent(defaultSettings.default_inflation_rate / 100)}
                     </div>
                     <div style={{ fontSize: '12px', color: '#0369a1', marginTop: '2px' }}>
-                      Long-term RBNZ target
+                      From firm assumptions
                     </div>
                   </div>
                   <div>
                     <label style={{ fontSize: '12px', fontWeight: '600', color: '#075985', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Life Expectancy
+                      Life Expectancy ({(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        return selectedMember?.first_name || 'Current Member';
+                      })()})
                     </label>
                     <div style={{ fontSize: '20px', fontWeight: '700', color: '#0c4a6e', marginTop: '4px' }}>
-                      {projection.client_info.life_expectancy} years
+                      {(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        const gender = selectedMember?.gender || selectedMember?.sex;
+                        let baseLifeExpectancy;
+                        
+                        if (gender === 'female' || gender === 'f' || gender === 'Female') {
+                          baseLifeExpectancy = defaultSettings.default_life_expectancy_female;
+                        } else if (gender === 'male' || gender === 'm' || gender === 'Male') {
+                          baseLifeExpectancy = defaultSettings.default_life_expectancy_male;
+                        } else {
+                          baseLifeExpectancy = Math.round((defaultSettings.default_life_expectancy_male + defaultSettings.default_life_expectancy_female) / 2);
+                        }
+                        
+                        return baseLifeExpectancy;
+                      })()} years
                     </div>
                     <div style={{ fontSize: '12px', color: '#0369a1', marginTop: '2px' }}>
-                      Based on Stats NZ data
+                      {(() => {
+                        const selectedMember = familyMembers?.find(m => m.id === selectedMemberId);
+                        const gender = selectedMember?.gender || selectedMember?.sex;
+                        if (gender === 'female' || gender === 'f' || gender === 'Female') {
+                          return 'Female life expectancy';
+                        } else if (gender === 'male' || gender === 'm' || gender === 'Male') {
+                          return 'Male life expectancy';
+                        } else {
+                          return 'Average life expectancy';
+                        }
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -2234,26 +2880,50 @@ export default function RetirementPlanner() {
                 <div style={{ display: 'grid', gap: '16px' }}>
                   <div>
                     <label style={{ fontSize: '12px', fontWeight: '600', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Conservative Scenario
-                    </label>
-                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#dc2626', marginTop: '4px' }}>
-                      {formatPercent(projection.summary.risk_adjusted_returns.low)}
-                    </div>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Target Scenario
+                      Current Risk Profile
                     </label>
                     <div style={{ fontSize: '20px', fontWeight: '700', color: '#3b82f6', marginTop: '4px' }}>
-                      {formatPercent(projection.summary.risk_adjusted_returns.target)}
+                      {(() => {
+                        const currentProfile = riskProfiles?.find((profile: any) => 
+                          profile.name === lastCalculatedSettings.preRetirementRiskProfile
+                        );
+                        return currentProfile ? formatPercent(currentProfile.target_returns) : 'Not selected';
+                      })()}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#166534', marginTop: '2px' }}>
+                      {lastCalculatedSettings.preRetirementRiskProfile || 'No risk profile selected'}
                     </div>
                   </div>
                   <div>
                     <label style={{ fontSize: '12px', fontWeight: '600', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Optimistic Scenario
+                      Conservative (Low) Returns
+                    </label>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#dc2626', marginTop: '4px' }}>
+                      {(() => {
+                        const currentProfile = riskProfiles?.find((profile: any) => 
+                          profile.name === lastCalculatedSettings.preRetirementRiskProfile
+                        );
+                        return currentProfile ? formatPercent(currentProfile.low_returns) : 'N/A';
+                      })()}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#166534', marginTop: '2px' }}>
+                      Low scenario from risk profile
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Retirement Risk Profile
                     </label>
                     <div style={{ fontSize: '20px', fontWeight: '700', color: '#10b981', marginTop: '4px' }}>
-                      {formatPercent(projection.summary.risk_adjusted_returns.high)}
+                      {(() => {
+                        const retiredProfile = riskProfiles?.find((profile: any) => 
+                          profile.name === lastCalculatedSettings.retiredRiskProfile
+                        );
+                        return retiredProfile ? formatPercent(retiredProfile.target_returns) : 'Not selected';
+                      })()}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#166534', marginTop: '2px' }}>
+                      {lastCalculatedSettings.retiredRiskProfile || 'No retirement profile selected'}
                     </div>
                   </div>
                 </div>

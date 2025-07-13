@@ -19,6 +19,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
     last_name: '',
     relationship_type: 'partner',
     date_of_birth: '',
+    gender: 'male',
     is_dependent: false,
     is_financially_dependent: false,
     employment_status: 'employed',
@@ -90,6 +91,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
       last_name: '',
       relationship_type: 'partner',
       date_of_birth: '',
+      gender: 'male',
       is_dependent: false,
       is_financially_dependent: false,
       employment_status: 'employed',
@@ -129,6 +131,7 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
       last_name: member.last_name,
       relationship_type: member.relationship_type,
       date_of_birth: member.date_of_birth || '',
+      gender: member.gender || 'male',
       is_dependent: member.is_dependent,
       is_financially_dependent: member.is_financially_dependent,
       employment_status: member.employment_status || 'employed',
@@ -562,6 +565,66 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                   icon="📅"
                   helpText="Used to calculate age and retirement planning"
                 />
+              </div>
+
+              {/* Gender Selection */}
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  color: '#374151',
+                  marginBottom: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}>
+                  👫 Gender
+                </label>
+                <div style={{ display: 'flex', gap: '12px' }}>
+                  {[
+                    { value: 'male', label: '👨 Male', emoji: '👨' },
+                    { value: 'female', label: '👩 Female', emoji: '👩' }
+                  ].map((option) => (
+                    <label
+                      key={option.value}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '12px 20px',
+                        backgroundColor: formData.gender === option.value ? '#dbeafe' : '#f9fafb',
+                        borderRadius: '12px',
+                        border: formData.gender === option.value ? '2px solid #3b82f6' : '2px solid #e5e7eb',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease',
+                        fontSize: '14px',
+                        fontWeight: '500',
+                        color: formData.gender === option.value ? '#1e40af' : '#6b7280',
+                        minWidth: '120px',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="gender"
+                        value={option.value}
+                        checked={formData.gender === option.value}
+                        onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                        style={{ display: 'none' }}
+                      />
+                      <span style={{ fontSize: '16px' }}>{option.emoji}</span>
+                      <span>{option.label.replace(/👨|👩\s/, '')}</span>
+                    </label>
+                  ))}
+                </div>
+                <p style={{
+                  fontSize: '12px',
+                  color: '#6b7280',
+                  marginTop: '8px',
+                  margin: '8px 0 0 0'
+                }}>
+                  Used for life expectancy calculations in retirement planning
+                </p>
               </div>
             </div>
 

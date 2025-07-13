@@ -156,7 +156,7 @@ class RetirementCalculator:
         current_age = client.get_age() or 30
         
         # Get return rate based on custom risk profile and scenario
-        annual_return = self._get_risk_adjusted_return(client, pre_retirement_risk, scenario) / 100
+        annual_return = self._get_risk_adjusted_return(client, pre_retirement_risk, scenario)
         
         # Initialize yearly projections
         yearly_data = []
@@ -184,13 +184,15 @@ class RetirementCalculator:
                 annual_return = self._get_risk_adjusted_return(client, pre_retirement_risk, scenario)
             
             # OLD FINPRO: Get month_end_per_annum_regular (contributions/withdrawals)
-            # Use CONSTANT dollar amounts - no inflation adjustment in FV calculation
+            # CRITICAL: Old finpro stores withdrawals as NEGATIVE in the database
+            # e.g., withdraw_pa_during_retirement = -21641
             if not is_retired:
-                # Before retirement: positive contributions (constant dollars)
+                # Before retirement: positive contributions
                 month_end_per_annum_regular = annual_contributions
             else:
-                # During retirement: withdrawals are negative (constant dollars)
-                month_end_per_annum_regular = -1 * annual_withdrawals
+                # During retirement: withdrawals should be negative
+                # Old finpro stores them as negative, but we receive positive values
+                month_end_per_annum_regular = -1 * abs(annual_withdrawals)
             
             # OLD FINPRO: Year end lump sum (for now just 0, can add KS/education costs later)
             year_end_lump_sum = 0
@@ -208,9 +210,10 @@ class RetirementCalculator:
             
             # OLD FINPRO EXACT CODE - from get_end_target() and get_end_low()
             try:
-                # Debug first few years
-                if year < 3:
-                    print(f"\n=== YEAR {year+1} FV CALCULATION ===")
+                # Debug retirement transition and first few retirement years
+                if (year < 3) or (age >= retirement_age and age <= retirement_age + 2):
+                    print(f"\n=== YEAR {year+1} (Age {age}) FV CALCULATION ===")
+                    print(f"Is Retired: {is_retired}")
                     print(f"Start balance: ${start_this_year:,.2f}")
                     print(f"Annual return: {annual_return}%")
                     print(f"Monthly rate: {float(annual_return/100)/12}")
@@ -229,7 +232,7 @@ class RetirementCalculator:
                     (-1 * float(year_end_lump_sum)) - float(start_this_year)  # pv
                 )
                 
-                if year < 3:
+                if (year < 3) or (age >= retirement_age and age <= retirement_age + 2):
                     print(f"End balance: ${end_balance:,.2f}")
                     print(f"============================")
                 
