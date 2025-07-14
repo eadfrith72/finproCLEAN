@@ -85,6 +85,17 @@ from .government_benefits import (
     AccommodationSupplement,
     WorkingForFamilies
 )
+from .document import (
+    DocumentTemplate,
+    Document,
+    DocumentVersion,
+    DocumentVariable,
+    DocumentSignature,
+    TemplateCategory,
+    DocumentTemplateType,
+    DocumentStatus,
+    DocumentFormat
+)
 
 __all__ = [
     "BaseModel",
@@ -163,5 +174,15 @@ __all__ = [
     "AssetTypeEnum",
     "InsuranceTypeEnum",
     "PropertyTypeEnum",
-    "PropertyOwnerEnum"
+    "PropertyOwnerEnum",
+    # Document models
+    "DocumentTemplate",
+    "Document",
+    "DocumentVersion",
+    "DocumentVariable",
+    "DocumentSignature",
+    "TemplateCategory",
+    "DocumentTemplateType",
+    "DocumentStatus",
+    "DocumentFormat"
 ]

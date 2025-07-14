@@ -1,0 +1,24 @@
+Welcome to {{ firm_name }}!
+
+Hi {{ user_name }},
+
+Thank you for registering with {{ firm_name }} on FinPro Modern. To complete your registration and access your account, please verify your email address by clicking the link below:
+
+{{ verification_url }}
+
+IMPORTANT: This verification link will expire in {{ expires_in_hours }} hours for security reasons. If the link expires, you can request a new verification email from the login page.
+
+Once verified, you'll be able to:
+- Access your firm's dashboard
+- Manage client portfolios and retirement plans
+- Collaborate with your team members
+- Utilize all FinPro Modern features
+
+If you didn't create an account with {{ firm_name }}, please ignore this email or contact us if you have concerns.
+
+Best regards,
+The FinPro Modern Team
+
+---
+This is an automated message from FinPro Modern.
+If you need assistance, please contact {{ support_email }}

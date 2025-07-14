@@ -31,6 +31,34 @@ class Settings(BaseSettings):
     smtp_password: Optional[str] = os.getenv("SMTP_PASSWORD")
     smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "noreply@finpro.com")
     
+    # AWS SES Configuration
+    AWS_ACCESS_KEY_ID: Optional[str] = os.getenv("AWS_ACCESS_KEY_ID")
+    AWS_SECRET_ACCESS_KEY: Optional[str] = os.getenv("AWS_SECRET_ACCESS_KEY")
+    AWS_REGION: str = os.getenv("AWS_REGION", "us-east-1")
+    AWS_SES_SENDER_EMAIL: str = os.getenv("AWS_SES_SENDER_EMAIL", "noreply@finpro.com")
+    AWS_SES_CONFIGURATION_SET: Optional[str] = os.getenv("AWS_SES_CONFIGURATION_SET")
+    
+    # AWS S3 Configuration for Document Storage
+    AWS_S3_BUCKET_NAME: str = os.getenv("AWS_S3_BUCKET_NAME", "finpro-documents")
+    AWS_S3_ENDPOINT_URL: Optional[str] = os.getenv("AWS_S3_ENDPOINT_URL")  # For local testing with MinIO
+    AWS_S3_REGION: str = os.getenv("AWS_S3_REGION", "us-east-1")
+    AWS_S3_USE_SSL: bool = os.getenv("AWS_S3_USE_SSL", "true").lower() == "true"
+    AWS_S3_PUBLIC_URL: Optional[str] = os.getenv("AWS_S3_PUBLIC_URL")  # CDN URL if using CloudFront
+    
+    # Document Storage Settings
+    DOCUMENT_STORAGE_PATH: str = os.getenv("DOCUMENT_STORAGE_PATH", "documents")
+    TEMPLATE_STORAGE_PATH: str = os.getenv("TEMPLATE_STORAGE_PATH", "templates")
+    MAX_DOCUMENT_SIZE_MB: int = int(os.getenv("MAX_DOCUMENT_SIZE_MB", "50"))
+    ALLOWED_DOCUMENT_EXTENSIONS: List[str] = [".docx", ".pdf", ".html"]
+    DOCUMENT_URL_EXPIRY_HOURS: int = int(os.getenv("DOCUMENT_URL_EXPIRY_HOURS", "24"))
+    
+    # Email Configuration
+    EMAIL_SENDER_NAME: str = os.getenv("EMAIL_SENDER_NAME", "FinPro Modern")
+    SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "support@finpro.com")
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3002")
+    EMAIL_VERIFICATION_EXPIRE_HOURS: int = 48
+    PASSWORD_RESET_EXPIRE_HOURS: int = 1
+    
     # Application
     app_name: str = "FinPro Modern"
     app_version: str = "2.0.0"

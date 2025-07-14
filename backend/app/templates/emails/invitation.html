@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}You're Invited to Join {{ firm_name }}{% endblock %}
+
+{% block content %}
+<h2>You're Invited to Join {{ firm_name }}!</h2>
+
+<p>Hi {{ invitee_name }},</p>
+
+<p>{{ inviter_name }} has invited you to join <strong>{{ firm_name }}</strong> on FinPro Modern as a <strong>{{ role }}</strong>.</p>
+
+<p>FinPro Modern is a comprehensive retirement planning platform that helps financial advisers manage client portfolios, create retirement projections, and deliver exceptional financial planning services.</p>
+
+<div style="text-align: center; margin: 30px 0;">
+    <a href="{{ invitation_url }}" class="button">Accept Invitation</a>
+</div>
+
+<p class="text-muted">Or copy and paste this link into your browser:</p>
+<p style="word-break: break-all; color: #667eea;">{{ invitation_url }}</p>
+
+<div class="alert">
+    <p><strong>Note:</strong> This invitation will expire in {{ expires_in_days }} days. After accepting, you'll be prompted to create a secure password for your account.</p>
+</div>
+
+<p>As a {{ role }} at {{ firm_name }}, you'll be able to:</p>
+<ul>
+    {% if role == "Adviser" %}
+    <li>Manage client portfolios and financial plans</li>
+    <li>Create detailed retirement projections</li>
+    <li>Access risk assessment tools</li>
+    <li>Generate comprehensive reports</li>
+    {% elif role == "Firm Admin" %}
+    <li>Manage firm settings and configurations</li>
+    <li>Invite and manage team members</li>
+    <li>Oversee all firm clients and advisers</li>
+    <li>Access firm-wide analytics and reports</li>
+    {% elif role == "Assistant" %}
+    <li>Support advisers with client management</li>
+    <li>Access client information and reports</li>
+    <li>Help maintain client records</li>
+    {% elif role == "Client" %}
+    <li>View your financial plans and projections</li>
+    <li>Track your retirement goals</li>
+    <li>Access your portfolio information</li>
+    {% endif %}
+</ul>
+
+<p>If you have any questions about this invitation, please contact {{ inviter_name }} or reach out to our support team.</p>
+
+<p>We look forward to having you join the team!</p>
+
+<p>Best regards,<br>The FinPro Modern Team</p>
+{% endblock %}

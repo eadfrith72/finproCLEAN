@@ -164,6 +164,20 @@ const Login: React.FC = () => {
                 fontSize: '14px'
               }}>
                 {error}
+                {error.includes('Email not verified') && (
+                  <div style={{ marginTop: '8px' }}>
+                    <Link 
+                      to="/resend-verification" 
+                      style={{ 
+                        color: '#3b82f6', 
+                        textDecoration: 'underline',
+                        fontSize: '13px'
+                      }}
+                    >
+                      Resend verification email
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 

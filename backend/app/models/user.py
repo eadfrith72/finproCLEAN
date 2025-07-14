@@ -80,6 +80,9 @@ class User(BaseModel):
     reviewed_assessments = relationship("ClientRiskAssessment", foreign_keys="ClientRiskAssessment.reviewed_by_user_id", back_populates="reviewed_by")
     created_risk_profiles = relationship("RiskProfile", foreign_keys="RiskProfile.created_by_user_id", back_populates="created_by")
     
+    # Document management relationships
+    documents_created = relationship("Document", foreign_keys="Document.adviser_id", back_populates="adviser")
+    
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.email})"
     

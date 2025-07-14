@@ -90,9 +90,14 @@ def create_client(
         
     except Exception as e:
         db.rollback()
+        # Log the actual error for debugging
+        import traceback
+        error_detail = f"Failed to create client: {str(e)}\n{traceback.format_exc()}"
+        print(error_detail)
+        # For now, show the actual error in development
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create client"
+            detail=str(e)
         )
 
 

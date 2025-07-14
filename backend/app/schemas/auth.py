@@ -222,6 +222,10 @@ class InvitationRequest(BaseModel):
     role: UserRoleEnum
     message: Optional[str] = Field(None, max_length=500)
     
+    # Professional info (required for advisers)
+    fsp_number: Optional[str] = Field(None, max_length=20)
+    afsl_representative_number: Optional[str] = Field(None, max_length=20)
+    
     # Permissions
     can_create_clients: bool = True
     can_edit_firm_settings: bool = False

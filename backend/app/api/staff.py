@@ -8,6 +8,9 @@ from typing import List, Optional
 from datetime import datetime, timedelta
 import secrets
 import uuid
+import logging
+
+logger = logging.getLogger(__name__)
 
 from app.core.database import get_db
 from app.core.auth import get_current_user, get_current_firm_admin, AuthorizationError
@@ -18,6 +21,8 @@ from app.schemas.auth import (
     InvitationRequest, InvitationResponse, AcceptInvitationRequest,
     UserProfileResponse
 )
+from app.services.email_service import email_service
+from app.services.fsp_validation_service import fsp_validation_service
 from pydantic import BaseModel, EmailStr
 from typing import Dict, Any
 
@@ -109,6 +114,32 @@ def send_staff_invitation(
             detail="Invitation already sent to this email"
         )
     
+    # Validate FSP number for advisers
+    if invitation_data.role == UserRoleEnum.ADVISER:
+        if not invitation_data.fsp_number:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="FSP number is required for Adviser role"
+            )
+        
+        # Validate FSP number against NZ FSP registry
+        fsp_validation = fsp_validation_service.validate_fsp_number_sync(
+            invitation_data.fsp_number, 
+            db,
+            use_cache=True,
+            online_validation=False  # Use cached/format validation for sync requests
+        )
+        
+        if not fsp_validation.is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid FSP number: {fsp_validation.error_message}"
+            )
+        
+        # Log if we only did format validation
+        if fsp_validation.error_message and "format check only" in fsp_validation.error_message:
+            print(f"FSP {invitation_data.fsp_number} passed format validation - online validation pending")
+    
     try:
         # Create invitation
         invitation = FirmInvitation(
@@ -121,6 +152,8 @@ def send_staff_invitation(
             expires_at=datetime.utcnow() + timedelta(days=7),
             invited_by_user_id=current_user.id,
             message=invitation_data.message,
+            fsp_number=invitation_data.fsp_number,
+            afsl_representative_number=invitation_data.afsl_representative_number,
             can_create_clients=invitation_data.can_create_clients,
             can_edit_firm_settings=invitation_data.can_edit_firm_settings,
             can_manage_staff=invitation_data.can_manage_staff,
@@ -146,8 +179,15 @@ def send_staff_invitation(
         db.add(audit_log)
         db.commit()
         
-        # TODO: Send invitation email
-        # send_invitation_email(invitation)
+        # Get firm for email
+        firm = db.query(Firm).filter(Firm.id == current_user.firm_id).first()
+        
+        # Send invitation email
+        try:
+            email_service.send_invitation_email(invitation, firm)
+        except Exception as e:
+            # Log error but don't fail the invitation
+            print(f"Failed to send invitation email: {e}")
         
         return InvitationResponse(
             id=invitation.id,
@@ -290,8 +330,15 @@ def resend_invitation(
     invitation.expires_at = datetime.utcnow() + timedelta(days=7)
     db.commit()
     
-    # TODO: Send invitation email
-    # send_invitation_email(invitation)
+    # Get firm for email
+    firm = db.query(Firm).filter(Firm.id == current_user.firm_id).first()
+    
+    # Send invitation email
+    try:
+        email_service.send_invitation_email(invitation, firm)
+    except Exception as e:
+        # Log error but don't fail
+        print(f"Failed to resend invitation email: {e}")
     
     # Log the resend
     audit_log = AuditLog.log_action(
@@ -454,6 +501,34 @@ def update_staff_member(
                 detail="Cannot deactivate your own account"
             )
     
+    # Validate FSP number if being updated for an adviser
+    if (update_data.fsp_number is not None or 
+        (update_data.role == UserRoleEnum.ADVISER and staff_member.role != UserRoleEnum.ADVISER)):
+        
+        new_fsp = update_data.fsp_number or staff_member.fsp_number
+        new_role = update_data.role or staff_member.role
+        
+        if new_role == UserRoleEnum.ADVISER:
+            if not new_fsp:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="FSP number is required for Adviser role"
+                )
+            
+            # Validate FSP number
+            fsp_validation = fsp_validation_service.validate_fsp_number_sync(
+                new_fsp, 
+                db,
+                use_cache=True,
+                online_validation=False
+            )
+            
+            if not fsp_validation.is_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid FSP number: {fsp_validation.error_message}"
+                )
+    
     # Update fields
     update_dict = update_data.dict(exclude_unset=True)
     for field, value in update_dict.items():
@@ -546,3 +621,47 @@ def deactivate_staff_member(
     db.commit()
     
     return {"message": "Staff member deactivated successfully"}
+
+
+@router.post("/validate-fsp")
+async def validate_fsp_number(
+    fsp_number: str,
+    online_check: bool = True,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_firm_admin)
+):
+    """
+    Validate an FSP number against the NZ FSPR.
+    This endpoint performs full online validation.
+    """
+    if not fsp_number:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="FSP number is required"
+        )
+    
+    try:
+        # Perform validation (including online check if requested)
+        validation_result = await fsp_validation_service.validate_fsp_number(
+            fsp_number=fsp_number,
+            db=db,
+            use_cache=True,
+            online_validation=online_check
+        )
+        
+        return {
+            "fsp_number": validation_result.fsp_number,
+            "is_valid": validation_result.is_valid,
+            "status": validation_result.status.value if validation_result.status else None,
+            "provider_name": validation_result.provider_name,
+            "registration_date": validation_result.registration_date,
+            "last_checked": validation_result.last_checked,
+            "error_message": validation_result.error_message
+        }
+        
+    except Exception as e:
+        logger.error(f"Error validating FSP {fsp_number}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="FSP validation service temporarily unavailable"
+        )

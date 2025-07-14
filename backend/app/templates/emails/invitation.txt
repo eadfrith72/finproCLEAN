@@ -1,0 +1,45 @@
+You're Invited to Join {{ firm_name }}!
+
+Hi {{ invitee_name }},
+
+{{ inviter_name }} has invited you to join {{ firm_name }} on FinPro Modern as a {{ role }}.
+
+FinPro Modern is a comprehensive retirement planning platform that helps financial advisers manage client portfolios, create retirement projections, and deliver exceptional financial planning services.
+
+To accept this invitation, please click the link below:
+
+{{ invitation_url }}
+
+NOTE: This invitation will expire in {{ expires_in_days }} days. After accepting, you'll be prompted to create a secure password for your account.
+
+As a {{ role }} at {{ firm_name }}, you'll be able to:
+{% if role == "Adviser" %}
+- Manage client portfolios and financial plans
+- Create detailed retirement projections
+- Access risk assessment tools
+- Generate comprehensive reports
+{% elif role == "Firm Admin" %}
+- Manage firm settings and configurations
+- Invite and manage team members
+- Oversee all firm clients and advisers
+- Access firm-wide analytics and reports
+{% elif role == "Assistant" %}
+- Support advisers with client management
+- Access client information and reports
+- Help maintain client records
+{% elif role == "Client" %}
+- View your financial plans and projections
+- Track your retirement goals
+- Access your portfolio information
+{% endif %}
+
+If you have any questions about this invitation, please contact {{ inviter_name }} or reach out to our support team.
+
+We look forward to having you join the team!
+
+Best regards,
+The FinPro Modern Team
+
+---
+This is an automated message from FinPro Modern.
+If you need assistance, please contact {{ support_email }}

@@ -12,6 +12,7 @@ from app.api.staff import router as staff_router
 from app.api.firm_settings import router as firm_settings_router
 from app.api.risk_assessment import router as risk_assessment_router
 from app.api.tax import router as tax_router
+from app.api.documents import router as documents_router
 
 # Import middleware
 from app.middleware.auth import (
@@ -65,8 +66,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000", 
+        "http://localhost:3001",
         "http://localhost:3002",
-        "http://localhost:3001"  # Development variants
+        "http://localhost:3003"  # Current frontend port
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
@@ -82,6 +84,7 @@ app.include_router(staff_router, prefix="/api/staff", tags=["staff"])
 app.include_router(firm_settings_router, prefix="/api/firm", tags=["firm-settings"])
 app.include_router(risk_assessment_router, prefix="/api/risk", tags=["risk-assessment"])
 app.include_router(tax_router, prefix="/api/tax", tags=["tax"])
+app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
 
 
 @app.get("/")

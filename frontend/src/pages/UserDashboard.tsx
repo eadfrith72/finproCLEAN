@@ -92,27 +92,56 @@ export default function UserDashboard() {
               </p>
             </div>
           </div>
-          <button
-            onClick={() => navigate('/clients/new')}
-            style={{
-              background: '#4f46e5',
-              color: 'white',
-              border: 'none',
-              padding: '10px 20px',
-              borderRadius: '8px',
-              fontSize: '14px',
-              fontWeight: '500',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
-            onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
-          >
-            + Add New Client
-          </button>
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button
+              onClick={() => navigate('/documents')}
+              style={{
+                background: 'white',
+                color: '#4f46e5',
+                border: '2px solid #4f46e5',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                fontSize: '14px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#4f46e5';
+                e.currentTarget.style.color = 'white';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'white';
+                e.currentTarget.style.color = '#4f46e5';
+              }}
+            >
+              📄 Documents
+            </button>
+            <button
+              onClick={() => navigate('/clients/new')}
+              style={{
+                background: '#4f46e5',
+                color: 'white',
+                border: 'none',
+                padding: '10px 20px',
+                borderRadius: '8px',
+                fontSize: '14px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = '#3730a3'}
+              onMouseLeave={(e) => e.currentTarget.style.background = '#4f46e5'}
+            >
+              + Add New Client
+            </button>
+          </div>
         </div>
 
         {/* Clients Grid */}

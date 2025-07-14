@@ -3,6 +3,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ClientList from './pages/ClientList';
+import ClientListStyled from './pages/ClientListStyled';
 import ClientDetail from './pages/ClientDetail';
 import ClientProfile from './pages/ClientProfile';
 import RetirementPlanner from './pages/RetirementPlanner';
@@ -22,6 +23,11 @@ import RiskAssessmentWizard from './components/RiskAssessmentWizard';
 import RiskProfileManagement from './components/RiskProfileManagement';
 import KiwiSaverPlanner from './components/KiwiSaverPlanner';
 import TaxManagement from './components/TaxManagement';
+import EmailVerification from './components/EmailVerification';
+import AcceptInvitation from './components/AcceptInvitation';
+import ResendVerification from './components/ResendVerification';
+import TestPage from './components/TestPage';
+import Documents from './pages/Documents';
 
 const queryClient = new QueryClient();
 
@@ -43,6 +49,22 @@ function AppRoutes() {
         path="/registration-success" 
         element={<RegistrationSuccess />} 
       />
+      <Route 
+        path="/verify-email" 
+        element={<EmailVerification />} 
+      />
+      <Route 
+        path="/accept-invitation" 
+        element={<AcceptInvitation />} 
+      />
+      <Route 
+        path="/resend-verification" 
+        element={<ResendVerification />} 
+      />
+      <Route 
+        path="/test" 
+        element={<TestPage />} 
+      />
       
       {/* Protected Routes */}
       <Route path="/dashboard" element={
@@ -56,7 +78,7 @@ function AppRoutes() {
       <Route path="/clients" element={
         <ProtectedRoute requiredPermission="can_view_all_clients">
           <Layout>
-            <ClientList />
+            <ClientListStyled />
           </Layout>
         </ProtectedRoute>
       } />
@@ -145,6 +167,14 @@ function AppRoutes() {
         <ProtectedRoute requiredPermission="can_edit_firm_settings">
           <Layout>
             <TaxManagement />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/documents/*" element={
+        <ProtectedRoute>
+          <Layout>
+            <Documents />
           </Layout>
         </ProtectedRoute>
       } />

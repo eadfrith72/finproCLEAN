@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Your Email - {{ firm_name }}{% endblock %}
+
+{% block content %}
+<h2>Welcome to {{ firm_name }}!</h2>
+
+<p>Hi {{ user_name }},</p>
+
+<p>Thank you for registering with {{ firm_name }} on FinPro Modern. To complete your registration and access your account, please verify your email address by clicking the button below:</p>
+
+<div style="text-align: center; margin: 30px 0;">
+    <a href="{{ verification_url }}" class="button">Verify Email Address</a>
+</div>
+
+<p class="text-muted">Or copy and paste this link into your browser:</p>
+<p style="word-break: break-all; color: #667eea;">{{ verification_url }}</p>
+
+<div class="alert">
+    <p><strong>Important:</strong> This verification link will expire in {{ expires_in_hours }} hours for security reasons. If the link expires, you can request a new verification email from the login page.</p>
+</div>
+
+<p>Once verified, you'll be able to:</p>
+<ul>
+    <li>Access your firm's dashboard</li>
+    <li>Manage client portfolios and retirement plans</li>
+    <li>Collaborate with your team members</li>
+    <li>Utilize all FinPro Modern features</li>
+</ul>
+
+<p>If you didn't create an account with {{ firm_name }}, please ignore this email or contact us if you have concerns.</p>
+
+<p>Best regards,<br>The FinPro Modern Team</p>
+{% endblock %}

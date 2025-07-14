@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome to {{ firm_name }}{% endblock %}
+
+{% block content %}
+<h2>Welcome to {{ firm_name }}!</h2>
+
+<p>Hi {{ user_name }},</p>
+
+<p>Congratulations! Your email has been verified and your account is now fully activated.</p>
+
+<p>You can now access all the features of FinPro Modern and start managing your clients' financial futures with confidence.</p>
+
+<div style="text-align: center; margin: 30px 0;">
+    <a href="{{ login_url }}" class="button">Go to Dashboard</a>
+</div>
+
+<p>Here are some things you can do to get started:</p>
+<ul>
+    <li><strong>Complete your profile:</strong> Add your professional details and preferences</li>
+    <li><strong>Add your first client:</strong> Start building client profiles and financial plans</li>
+    <li><strong>Explore the tools:</strong> Check out our retirement calculator, risk assessment, and KiwiSaver planning features</li>
+    <li><strong>Invite team members:</strong> Collaborate with colleagues by inviting them to join your firm</li>
+</ul>
+
+<div class="alert">
+    <p><strong>Need help?</strong> Visit our help center or contact our support team at <a href="mailto:{{ support_email }}">{{ support_email }}</a>. We're here to help you succeed!</p>
+</div>
+
+<p>Thank you for choosing FinPro Modern. We're excited to be part of your journey in delivering exceptional financial planning services.</p>
+
+<p>Best regards,<br>The FinPro Modern Team</p>
+{% endblock %}

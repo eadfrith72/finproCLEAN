@@ -120,6 +120,9 @@ class Firm(BaseModel):
     approved_investments = relationship("ApprovedInvestment", back_populates="firm", cascade="all, delete-orphan")
     model_portfolios = relationship("ModelPortfolio", back_populates="firm", cascade="all, delete-orphan")
     
+    # Document management relationships
+    document_templates = relationship("DocumentTemplate", back_populates="firm", cascade="all, delete-orphan")
+    
     def __str__(self):
         return self.name
     
@@ -266,6 +269,10 @@ class FirmInvitation(BaseModel):
     first_name = Column(String(100))
     last_name = Column(String(100))
     message = Column(Text)
+    
+    # Professional Information (for advisers)
+    fsp_number = Column(String(20))
+    afsl_representative_number = Column(String(20))
     
     # Invitation Status
     token = Column(String(255), nullable=False, unique=True, index=True)

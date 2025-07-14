@@ -1,0 +1,26 @@
+Welcome to {{ firm_name }}!
+
+Hi {{ user_name }},
+
+Congratulations! Your email has been verified and your account is now fully activated.
+
+You can now access all the features of FinPro Modern and start managing your clients' financial futures with confidence.
+
+Go to Dashboard: {{ login_url }}
+
+Here are some things you can do to get started:
+- Complete your profile: Add your professional details and preferences
+- Add your first client: Start building client profiles and financial plans
+- Explore the tools: Check out our retirement calculator, risk assessment, and KiwiSaver planning features
+- Invite team members: Collaborate with colleagues by inviting them to join your firm
+
+Need help? Visit our help center or contact our support team at {{ support_email }}. We're here to help you succeed!
+
+Thank you for choosing FinPro Modern. We're excited to be part of your journey in delivering exceptional financial planning services.
+
+Best regards,
+The FinPro Modern Team
+
+---
+This is an automated message from FinPro Modern.
+If you need assistance, please contact {{ support_email }}

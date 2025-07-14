@@ -7,7 +7,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr, validator
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.core.database import get_db
 from app.core.auth import auth_service, get_current_user, AuthenticationError, AuthorizationError
@@ -18,6 +18,10 @@ from app.schemas.auth import (
     ChangePasswordRequest, ForgotPasswordRequest, ResetPasswordRequest,
     UserProfileResponse, RefreshTokenRequest, LogoutRequest
 )
+from app.services.email_service import email_service
+from app.services.fsp_validation_service import fsp_validation_service
+from app.core.config import settings
+import secrets
 
 router = APIRouter()
 
@@ -43,6 +47,13 @@ async def login(
         
         if not user:
             raise AuthenticationError("Invalid email or password")
+        
+        # Check if email is verified
+        if not user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Email not verified. Please check your email for verification link."
+            )
         
         print(f"Creating session for user: {user.id}")
         # Create user session
@@ -186,6 +197,21 @@ async def register_firm(
             detail="Firm name already exists"
         )
     
+    # Validate FSP number if provided
+    if register_data.fsp_number:
+        fsp_validation = fsp_validation_service.validate_fsp_number_sync(
+            register_data.fsp_number, 
+            db,
+            use_cache=True,
+            online_validation=False  # Use cached/format validation for sync requests
+        )
+        
+        if not fsp_validation.is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid FSP number: {fsp_validation.error_message}"
+            )
+    
     try:
         # Create firm
         firm = Firm(
@@ -201,6 +227,10 @@ async def register_firm(
         db.flush()  # Get firm ID
         
         # Create admin user
+        verification_token = secrets.token_urlsafe(32)
+        # Auto-verify in development mode (when AWS credentials not configured)
+        is_verified = not settings.AWS_ACCESS_KEY_ID or not settings.AWS_SECRET_ACCESS_KEY
+        
         admin_user = User(
             email=register_data.email,
             password_hash=auth_service.hash_password(register_data.password),
@@ -209,7 +239,9 @@ async def register_firm(
             firm_id=firm.id,
             role=UserRoleEnum.FIRM_ADMIN,
             is_active=True,
-            is_verified=False,  # Email verification required
+            is_verified=is_verified,  # Auto-verify in development
+            email_verification_token=None if is_verified else verification_token,
+            fsp_number=register_data.fsp_number,  # Save FSP number if provided
             can_create_clients=True,
             can_edit_firm_settings=True,
             can_manage_staff=True,
@@ -219,6 +251,16 @@ async def register_firm(
         )
         db.add(admin_user)
         db.commit()
+        
+        # Send verification email only if verification is required
+        if not is_verified:
+            try:
+                email_service.send_verification_email(admin_user, firm)
+            except Exception as e:
+                # Log error but don't fail registration
+                print(f"Failed to send verification email: {e}")
+        else:
+            print(f"Development mode: User {admin_user.email} auto-verified")
         
         # Log the registration
         audit_log = AuditLog.log_action(
@@ -239,7 +281,7 @@ async def register_firm(
             message="Firm registered successfully",
             firm_id=firm.id,
             user_id=admin_user.id,
-            verification_required=True
+            verification_required=not is_verified
         )
         
     except Exception as e:
@@ -291,6 +333,8 @@ async def accept_invitation(
             role=invitation.role,
             is_active=True,
             is_verified=True,
+            fsp_number=invitation.fsp_number,
+            afsl_representative_number=invitation.afsl_representative_number,
             can_create_clients=invitation.can_create_clients,
             can_edit_firm_settings=invitation.can_edit_firm_settings,
             can_manage_staff=invitation.can_manage_staff,
@@ -439,3 +483,194 @@ async def revoke_session(
     db.commit()
     
     return {"message": "Session revoked successfully"}
+
+
+@router.post("/verify-email")
+async def verify_email(
+    token: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Verify user email with verification token
+    """
+    # Find user by verification token
+    user = db.query(User).filter(
+        User.email_verification_token == token,
+        User.is_active == True
+    ).first()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token"
+        )
+    
+    if user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already verified"
+        )
+    
+    # Verify the user
+    user.is_verified = True
+    user.email_verification_token = None  # Clear token after use
+    
+    # Get user's firm for welcome email
+    firm = db.query(Firm).filter(Firm.id == user.firm_id).first()
+    
+    db.commit()
+    
+    # Send welcome email
+    try:
+        email_service.send_welcome_email(user, firm)
+    except Exception as e:
+        print(f"Failed to send welcome email: {e}")
+    
+    # Log verification
+    audit_log = AuditLog.log_action(
+        user=user,
+        action="email_verified",
+        resource_type="user",
+        resource_id=user.id,
+        description="User verified email address",
+        severity="info",
+        category="security"
+    )
+    db.add(audit_log)
+    db.commit()
+    
+    return {"message": "Email verified successfully. You can now log in."}
+
+
+@router.post("/resend-verification")
+async def resend_verification(
+    email: EmailStr,
+    db: Session = Depends(get_db)
+):
+    """
+    Resend verification email to user
+    """
+    # Find user by email
+    user = db.query(User).filter(User.email == email).first()
+    
+    if not user:
+        # Don't reveal whether email exists
+        return {"message": "If this email is registered, a verification email will be sent."}
+    
+    if user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already verified"
+        )
+    
+    # Generate new verification token if needed
+    if not user.email_verification_token:
+        user.email_verification_token = secrets.token_urlsafe(32)
+        db.commit()
+    
+    # Get user's firm
+    firm = db.query(Firm).filter(Firm.id == user.firm_id).first()
+    
+    # Send verification email
+    try:
+        email_service.send_verification_email(user, firm)
+    except Exception as e:
+        print(f"Failed to send verification email: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send verification email"
+        )
+    
+    return {"message": "Verification email sent. Please check your inbox."}
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    request_data: ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Request password reset email
+    """
+    # Find user by email
+    user = db.query(User).filter(User.email == request_data.email).first()
+    
+    if not user:
+        # Don't reveal whether email exists
+        return {"message": "If this email is registered, a password reset link will be sent."}
+    
+    # Generate reset token
+    reset_token = secrets.token_urlsafe(32)
+    user.password_reset_token = reset_token
+    user.password_reset_expires = datetime.utcnow() + timedelta(hours=settings.PASSWORD_RESET_EXPIRE_HOURS)
+    db.commit()
+    
+    # Send reset email
+    try:
+        email_service.send_password_reset_email(user, reset_token)
+    except Exception as e:
+        print(f"Failed to send password reset email: {e}")
+    
+    # Log password reset request
+    audit_log = AuditLog.log_action(
+        user=user,
+        action="password_reset_requested",
+        resource_type="user",
+        resource_id=user.id,
+        description="Password reset requested",
+        severity="info",
+        category="security"
+    )
+    db.add(audit_log)
+    db.commit()
+    
+    return {"message": "If this email is registered, a password reset link will be sent."}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    reset_data: ResetPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Reset password with token
+    """
+    # Find user by reset token
+    user = db.query(User).filter(
+        User.password_reset_token == reset_data.token,
+        User.password_reset_expires > datetime.utcnow()
+    ).first()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token"
+        )
+    
+    # Update password
+    user.password_hash = auth_service.hash_password(reset_data.new_password)
+    user.password_reset_token = None
+    user.password_reset_expires = None
+    
+    # Invalidate all existing sessions
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.is_active == True
+    ).update({"is_active": False})
+    
+    db.commit()
+    
+    # Log password reset
+    audit_log = AuditLog.log_action(
+        user=user,
+        action="password_reset",
+        resource_type="user",
+        resource_id=user.id,
+        description="Password reset via email",
+        severity="info",
+        category="security"
+    )
+    db.add(audit_log)
+    db.commit()
+    
+    return {"message": "Password reset successfully. You can now log in with your new password."}

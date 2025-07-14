@@ -90,6 +90,13 @@ export default function AdminDashboard() {
       stats: stats?.clientCount?.toString()
     },
     {
+      title: 'Documents',
+      description: 'Generate and manage client documents',
+      icon: '📄',
+      color: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+      link: '/documents'
+    },
+    {
       title: 'Risk Assessments',
       description: 'Configure risk profiles and questionnaires',
       icon: '📋',
