@@ -31,9 +31,10 @@ interface FamilyMember {
 
 interface IncomeStreamsProps {
   clientId: number;
+  onDataChange?: () => void;
 }
 
-export default function IncomeStreams({ clientId }: IncomeStreamsProps) {
+export default function IncomeStreams({ clientId, onDataChange }: IncomeStreamsProps) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
@@ -89,6 +90,7 @@ export default function IncomeStreams({ clientId }: IncomeStreamsProps) {
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
       setIsAdding(false);
       resetForm();
+      onDataChange?.();
     }
   });
 
@@ -108,6 +110,7 @@ export default function IncomeStreams({ clientId }: IncomeStreamsProps) {
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
       setEditingId(null);
       resetForm();
+      onDataChange?.();
     }
   });
 
@@ -123,6 +126,7 @@ export default function IncomeStreams({ clientId }: IncomeStreamsProps) {
       queryClient.invalidateQueries({ queryKey: ['income-streams', clientId] });
       queryClient.invalidateQueries({ queryKey: ['retirement-summary', clientId] });
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
+      onDataChange?.();
     }
   });
 

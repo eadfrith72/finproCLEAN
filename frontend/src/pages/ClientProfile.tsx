@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { clientApi } from '../api/client';
+import { clientApi, apiClient } from '../api/client';
 import FamilyMembers from '../components/FamilyMembers';
 import KiwiSaverPlanner from '../components/KiwiSaverPlanner';
 import IncomeStreams from '../components/IncomeStreams';
 import ExpenseCategories from '../components/ExpenseCategories';
+import LumpSums from '../components/LumpSums';
+import RecurringExpenses from '../components/RecurringExpenses';
 import KiwiSaverAccounts from '../components/KiwiSaverAccounts';
 
 interface TabProps {
@@ -19,6 +21,8 @@ const TabNavigation = ({ activeTab, setActiveTab }: TabProps) => {
     { id: 'family', label: 'Family', icon: '👥', description: 'Members & dependents' },
     { id: 'income', label: 'Income', icon: '📈', description: 'Revenue streams' },
     { id: 'expenses', label: 'Expenses', icon: '📊', description: 'Spending & costs' },
+    { id: 'lumpsum', label: 'Lump Sums', icon: '💰', description: 'One-off payments' },
+    { id: 'recurring', label: 'Recurring', icon: '🔄', description: 'Future expenses' },
     { id: 'kiwisaver', label: 'KiwiSaver', icon: '🥝', description: 'Retirement savings' },
     { id: 'goals', label: 'Goals', icon: '🎯', description: 'Financial targets' },
     { id: 'retirement', label: 'Planning', icon: '📊', description: 'Retirement strategy' }
@@ -361,6 +365,24 @@ const FinancialSummaryCard = ({ client }: { client: any }) => {
     enabled: !!client?.id
   });
 
+  const { data: lumpSums = [] } = useQuery({
+    queryKey: ['lump-sums', client?.id],
+    queryFn: async () => {
+      const response = await apiClient.get(`/retirement/${client.id}/lump-sums`);
+      return response.data;
+    },
+    enabled: !!client?.id
+  });
+
+  const { data: recurringExpenses = [] } = useQuery({
+    queryKey: ['recurring-expenses', client?.id],
+    queryFn: async () => {
+      const response = await apiClient.get(`/retirement/${client.id}/recurring-expenses`);
+      return response.data;
+    },
+    enabled: !!client?.id
+  });
+
   // Helper function to convert to annual amount
   const getAnnualAmount = (amount: number, frequency: string) => {
     const multipliers: Record<string, number> = {
@@ -382,6 +404,21 @@ const FinancialSummaryCard = ({ client }: { client: any }) => {
   const totalExpenses = expenseCategories.reduce((sum: number, expense: any) => 
     sum + getAnnualAmount(expense.current_amount || 0, expense.frequency || 'annually'), 0
   );
+
+  // Calculate lump sum totals (income vs expenses)
+  const lumpSumIncome = lumpSums
+    .filter((ls: any) => ls.lump_sum_type === 'income')
+    .reduce((sum: number, ls: any) => sum + (ls.amount || 0), 0);
+    
+  const lumpSumExpenses = lumpSums
+    .filter((ls: any) => ls.lump_sum_type === 'expense')
+    .reduce((sum: number, ls: any) => sum + (ls.amount || 0), 0);
+
+  // Calculate recurring expenses (annual amount)
+  const totalRecurringExpenses = recurringExpenses.reduce((sum: number, expense: any) => 
+    sum + getAnnualAmount(expense.amount || 0, expense.frequency || 'annually'), 0
+  );
+  
   const surplus = totalIncome - totalExpenses;
   
   const formatCurrency = (amount: number) => {
@@ -442,6 +479,48 @@ const FinancialSummaryCard = ({ client }: { client: any }) => {
             color: surplus >= 0 ? '#2563eb' : '#dc2626' 
           }}>
             {formatCurrency(Math.abs(surplus))}
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#f0f4ff',
+          padding: '16px',
+          borderRadius: '8px',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#3730a3', marginBottom: '8px' }}>
+            Lump Sum Income
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#4f46e5' }}>
+            {formatCurrency(lumpSumIncome)}
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#fef3c7',
+          padding: '16px',
+          borderRadius: '8px',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#92400e', marginBottom: '8px' }}>
+            Lump Sum Expenses
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#d97706' }}>
+            {formatCurrency(lumpSumExpenses)}
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#fef9e7',
+          padding: '16px',
+          borderRadius: '8px',
+          textAlign: 'center'
+        }}>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#ca8a04', marginBottom: '8px' }}>
+            Recurring Expenses (Annual)
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#eab308' }}>
+            {formatCurrency(totalRecurringExpenses)}
           </div>
         </div>
       </div>
@@ -594,6 +673,8 @@ export default function ClientProfile() {
         {activeTab === 'family' && <FamilyMembers clientId={clientId} />}
         {activeTab === 'income' && <IncomeStreams clientId={clientId} />}
         {activeTab === 'expenses' && <ExpenseCategories clientId={clientId} />}
+        {activeTab === 'lumpsum' && <LumpSums clientId={clientId} />}
+        {activeTab === 'recurring' && <RecurringExpenses clientId={clientId} />}
         {activeTab === 'kiwisaver' && <KiwiSaverAccounts clientId={clientId} />}
         {activeTab === 'goals' && (
           <div className="card">

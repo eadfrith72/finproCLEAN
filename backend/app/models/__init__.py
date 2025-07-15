@@ -60,6 +60,7 @@ from .investments import (
     AssetClass,
     ApprovedInvestment,
     ModelPortfolio,
+    PortfolioInvestmentSelection,
     InvestmentRestriction,
     AssetTypeEnum
 )
@@ -146,6 +147,7 @@ __all__ = [
     "AssetClass",
     "ApprovedInvestment",
     "ModelPortfolio",
+    "PortfolioInvestmentSelection",
     "InvestmentRestriction",
     # Education models
     "EducationCost",

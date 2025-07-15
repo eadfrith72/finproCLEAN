@@ -18,6 +18,7 @@ interface ExpenseCategory {
 
 interface ExpenseCategoriesProps {
   clientId: number;
+  onDataChange?: () => void;
 }
 
 const expenseTypes = [
@@ -35,7 +36,7 @@ const expenseTypes = [
   { value: 'other', label: 'Other', icon: '📦' }
 ];
 
-export default function ExpenseCategories({ clientId }: ExpenseCategoriesProps) {
+export default function ExpenseCategories({ clientId, onDataChange }: ExpenseCategoriesProps) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
@@ -78,6 +79,7 @@ export default function ExpenseCategories({ clientId }: ExpenseCategoriesProps) 
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
       setIsAdding(false);
       resetForm();
+      onDataChange?.();
     }
   });
 
@@ -97,6 +99,7 @@ export default function ExpenseCategories({ clientId }: ExpenseCategoriesProps) 
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
       setEditingId(null);
       resetForm();
+      onDataChange?.();
     }
   });
 
@@ -112,6 +115,7 @@ export default function ExpenseCategories({ clientId }: ExpenseCategoriesProps) 
       queryClient.invalidateQueries({ queryKey: ['expense-categories', clientId] });
       queryClient.invalidateQueries({ queryKey: ['retirement-summary', clientId] });
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
+      onDataChange?.();
     }
   });
 

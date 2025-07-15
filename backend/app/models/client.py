@@ -65,6 +65,7 @@ class Client(BaseModel):
     retirement_projections = relationship("RetirementProjection", back_populates="client", cascade="all, delete-orphan")
     risk_assessments = relationship("ClientRiskAssessment", back_populates="client", cascade="all, delete-orphan")
     documents = relationship("Document", back_populates="client", cascade="all, delete-orphan")
+    lump_sums = relationship("LumpSum", back_populates="client", cascade="all, delete-orphan")
     
     @property
     def full_name(self):

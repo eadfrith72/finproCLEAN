@@ -7,6 +7,7 @@ from .financial import (
     IncomeStreamBase, IncomeStreamCreate, IncomeStreamUpdate, IncomeStreamResponse,
     ExpenseCategoryBase, ExpenseCategoryCreate, ExpenseCategoryUpdate, ExpenseCategoryResponse,
     LumpSumBase, LumpSumCreate, LumpSumUpdate, LumpSumResponse,
+    RecurringExpenseBase, RecurringExpenseCreate, RecurringExpenseUpdate, RecurringExpenseResponse,
     RetirementProjectionBase, RetirementProjectionCreate, RetirementProjectionUpdate, RetirementProjectionResponse,
     RetirementSummary
 )
@@ -18,6 +19,7 @@ __all__ = [
     "IncomeStreamBase", "IncomeStreamCreate", "IncomeStreamUpdate", "IncomeStreamResponse",
     "ExpenseCategoryBase", "ExpenseCategoryCreate", "ExpenseCategoryUpdate", "ExpenseCategoryResponse",
     "LumpSumBase", "LumpSumCreate", "LumpSumUpdate", "LumpSumResponse",
+    "RecurringExpenseBase", "RecurringExpenseCreate", "RecurringExpenseUpdate", "RecurringExpenseResponse",
     "RetirementProjectionBase", "RetirementProjectionCreate", "RetirementProjectionUpdate", "RetirementProjectionResponse",
     "RetirementSummary"
 ]

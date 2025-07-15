@@ -106,7 +106,7 @@ class LumpSum(BaseModel):
     inflation_adjusted = Column(String(10), default="yes")
     notes = Column(String(500))
     
-    client = relationship("Client")
+    client = relationship("Client", back_populates="lump_sums")
 
 
 class RetirementProjection(BaseModel):
@@ -191,7 +191,8 @@ class RiskProfile(BaseModel):
     max_score = Column(Float)  # Maximum questionnaire score for this profile
     
     # Asset Allocation Recommendations
-    asset_allocation = Column(JSON)  # {"conservative": 40, "balanced": 35, "growth": 25}
+    # Format: {"1": 20.5, "2": 30.0, ...} where keys are asset_class_ids and values are percentages
+    asset_allocation = Column(JSON)
     
     # Lifecycle Management
     default_if = Column(String(100))  # "From retirement year", "5 years short of full retirement", etc.

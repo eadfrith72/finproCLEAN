@@ -194,8 +194,8 @@ class RetirementCalculator:
                 # Old finpro stores them as negative, but we receive positive values
                 month_end_per_annum_regular = -1 * abs(annual_withdrawals)
             
-            # OLD FINPRO: Year end lump sum (for now just 0, can add KS/education costs later)
-            year_end_lump_sum = 0
+            # Calculate year end lump sum for this projection year
+            year_end_lump_sum = self._calculate_year_end_lump_sum(client, year, inflation_rate)
             
             # OLD FINPRO FV CALCULATION - EXACT REPRODUCTION
             # end_balance = fv(rate/12, 12, -pmt/12, -pv)
@@ -270,6 +270,7 @@ class RetirementCalculator:
                 "investment_returns": round(investment_returns, 2),
                 "contributions": round(max(0, month_end_per_annum_regular), 2),  # Positive contributions
                 "withdrawals": round(max(0, -month_end_per_annum_regular), 2),  # Positive withdrawals
+                "lump_sum": round(year_end_lump_sum, 2),
                 "total_assets": round(end_balance, 2),  # Use FV calculation result
                 "risk_profile": retired_risk if is_retired else pre_retirement_risk,
                 "tax_paid": round(gross_income - net_income, 2),
@@ -375,6 +376,10 @@ class RetirementCalculator:
             # Calculate net cashflow
             net_cashflow = net_income - annual_expenses
             
+            # Add lump sum impact for this year
+            year_lump_sum = self._calculate_year_end_lump_sum(client, year, inflation_rate)
+            net_cashflow += year_lump_sum
+            
             # OLD FINPRO FV CALCULATION - EXACT REPRODUCTION
             # Formula from old finpro models.py line 371-373:
             # end_target = fv(float(target_return/100)/12, 12, -1 * (float(month_end_per_annum_regular) /12),
@@ -418,6 +423,7 @@ class RetirementCalculator:
                 "net_cashflow": round(net_cashflow, 2),
                 "investment_returns": round(investment_returns, 2),
                 "total_assets": round(total_assets, 2),
+                "lump_sum": round(year_lump_sum, 2),
                 "risk_profile": adjusted_risk_profile if is_retired else risk_profile_enum,
                 "tax_paid": round(gross_income - net_income, 2)
             })
@@ -569,6 +575,46 @@ class RetirementCalculator:
         }
         
         return amount * frequency_multipliers.get(frequency, 1)
+    
+    def _calculate_year_end_lump_sum(self, client: Client, current_year: int, inflation_rate: float) -> float:
+        """Calculate total lump sum impact for a specific year"""
+        
+        total_lump_sum = 0
+        
+        try:
+            lump_sums = self.db.query(LumpSum).filter(
+                LumpSum.client_id == client.id
+            ).all()
+            
+            current_date = datetime.now()
+            current_year_date = current_date.replace(year=current_date.year + current_year)
+            
+            for lump_sum in lump_sums:
+                if lump_sum.target_date and lump_sum.amount:
+                    target_date = lump_sum.target_date
+                    
+                    # Check if this lump sum occurs in the current projection year
+                    # We consider it applies if target date falls within the projection year
+                    if target_date.year == current_year_date.year:
+                        amount = lump_sum.amount
+                        
+                        # Apply inflation adjustment if specified
+                        if lump_sum.inflation_adjusted == 'yes':
+                            years_to_target = current_year
+                            amount = amount * ((1 + inflation_rate/100) ** years_to_target)
+                        
+                        # Income lump sums are positive, expense lump sums are negative
+                        if lump_sum.lump_sum_type == 'income':
+                            total_lump_sum += amount
+                        elif lump_sum.lump_sum_type == 'expense':
+                            total_lump_sum -= amount
+                            
+        except Exception as e:
+            # Skip if there are any issues with lump sums table
+            print(f"Warning: Could not process lump sums for year {current_year}: {e}")
+            pass
+        
+        return total_lump_sum
     
     def _calculate_summary(self, scenarios: Dict) -> Dict:
         """Calculate summary metrics across scenarios"""

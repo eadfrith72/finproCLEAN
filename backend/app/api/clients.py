@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.auth import get_current_user, get_current_active_user, AuthorizationError
 from app.middleware.auth import get_firm_filtered_query
 from app.models import Client, FamilyMember, User, AuditLog
-from app.models.financial import KiwiSaverAccount, RiskProfile
+from app.models.financial import KiwiSaverAccount, RiskProfile, LumpSum
 from app.schemas import (
     ClientCreate, ClientUpdate, ClientResponse, ClientSummary,
     FamilyMemberCreate, FamilyMemberUpdate, FamilyMemberResponse
@@ -125,7 +125,7 @@ def list_clients(
     return clients
 
 
-@router.get("/{client_id}", response_model=ClientResponse)
+@router.get("/{client_id}", response_model=ClientSummary)
 def get_client(
     client_id: int, 
     db: Session = Depends(get_db),

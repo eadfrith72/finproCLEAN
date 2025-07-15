@@ -173,55 +173,127 @@ export default function TemplateManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Document Templates</h2>
-          <p className="mt-1 text-sm text-gray-600">
+          <h1 style={{ fontSize: '28px', fontWeight: '600', margin: 0, color: '#1f2937' }}>Document Templates</h1>
+          <p style={{ color: '#6b7280', marginTop: '8px', fontSize: '16px' }}>
             Manage document templates for your firm
           </p>
         </div>
         {canManageTemplates && (
           <button
             onClick={() => setShowUploadModal(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
+            style={{
+              background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+              border: 'none',
+              padding: '12px 24px',
+              borderRadius: '10px',
+              fontSize: '15px',
+              fontWeight: '500',
+              color: 'white',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'translateY(-2px)';
+              e.currentTarget.style.boxShadow = '0 6px 20px rgba(79, 70, 229, 0.4)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.boxShadow = '0 4px 12px rgba(79, 70, 229, 0.3)';
+            }}
           >
-            <PlusIcon className="h-5 w-5 mr-2" />
+            <PlusIcon className="h-5 w-5" />
             Upload Template
           </button>
         )}
       </div>
 
-      <div className="flex space-x-6">
+      <div style={{ display: 'flex', gap: '24px' }}>
         {/* Categories Sidebar */}
-        <div className="w-64 bg-white rounded-lg shadow p-4">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">Categories</h3>
-          <ul className="space-y-1">
-            <li>
+        <div style={{
+          width: '280px',
+          backgroundColor: 'white',
+          borderRadius: '16px',
+          padding: '24px',
+          boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+          border: '1px solid #f1f5f9',
+          height: 'fit-content'
+        }}>
+          <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '20px' }}>Categories</h3>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            <li style={{ marginBottom: '4px' }}>
               <button
                 onClick={() => setSelectedCategory(null)}
-                className={`w-full text-left px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  selectedCategory === null
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '10px 16px',
+                  borderRadius: '8px',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  backgroundColor: selectedCategory === null ? '#e0e7ff' : 'transparent',
+                  color: selectedCategory === null ? '#4f46e5' : '#4b5563'
+                }}
+                onMouseEnter={(e) => {
+                  if (selectedCategory !== null) {
+                    e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (selectedCategory !== null) {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }
+                }}
               >
                 All Templates
               </button>
             </li>
             {categories.map((category) => (
-              <li key={category.id}>
+              <li key={category.id} style={{ marginBottom: '4px' }}>
                 <button
                   onClick={() => setSelectedCategory(category.id)}
-                  className={`w-full text-left px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    selectedCategory === category.id
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-700 hover:bg-gray-100'
-                  }`}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '10px 16px',
+                    borderRadius: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    border: 'none',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    backgroundColor: selectedCategory === category.id ? '#e0e7ff' : 'transparent',
+                    color: selectedCategory === category.id ? '#4f46e5' : '#4b5563'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (selectedCategory !== category.id) {
+                      e.currentTarget.style.backgroundColor = '#f3f4f6';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (selectedCategory !== category.id) {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }
+                  }}
                 >
-                  <div className="flex items-center justify-between">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span>{category.name}</span>
                     {category.template_count !== undefined && (
-                      <span className="text-xs text-gray-500">
+                      <span style={{
+                        fontSize: '12px',
+                        color: '#9ca3af',
+                        backgroundColor: '#f3f4f6',
+                        padding: '2px 8px',
+                        borderRadius: '12px'
+                      }}>
                         {category.template_count}
                       </span>
                     )}
@@ -233,86 +305,224 @@ export default function TemplateManagement() {
         </div>
 
         {/* Templates Grid */}
-        <div className="flex-1">
+        <div style={{ flex: 1 }}>
           {templatesLoading ? (
-            <div className="text-center py-12">
-              <div className="inline-flex items-center">
+            <div style={{ textAlign: 'center', padding: '80px 0' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center' }}>
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-                <span className="ml-2 text-gray-600">Loading templates...</span>
+                <span style={{ marginLeft: '12px', color: '#6b7280', fontSize: '16px' }}>Loading templates...</span>
               </div>
             </div>
           ) : templates.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-lg shadow">
-              <DocumentTextIcon className="mx-auto h-12 w-12 text-gray-400" />
-              <h3 className="mt-2 text-sm font-medium text-gray-900">No templates</h3>
-              <p className="mt-1 text-sm text-gray-500">
+            <div style={{
+              textAlign: 'center',
+              padding: '80px 40px',
+              backgroundColor: 'white',
+              borderRadius: '16px',
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #f1f5f9'
+            }}>
+              <div style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '16px',
+                background: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto'
+              }}>
+                <DocumentTextIcon className="h-8 w-8 text-gray-500" />
+              </div>
+              <h3 style={{ marginTop: '16px', fontSize: '18px', fontWeight: '600', color: '#1f2937' }}>No templates</h3>
+              <p style={{ marginTop: '8px', fontSize: '15px', color: '#6b7280' }}>
                 {selectedCategory ? 'No templates in this category.' : 'Get started by uploading a template.'}
               </p>
               {canManageTemplates && !selectedCategory && (
-                <div className="mt-6">
+                <div style={{ marginTop: '32px' }}>
                   <button
                     onClick={() => setShowUploadModal(true)}
-                    className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
+                    style={{
+                      background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                      border: 'none',
+                      padding: '12px 24px',
+                      borderRadius: '10px',
+                      fontSize: '15px',
+                      fontWeight: '500',
+                      color: 'white',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = 'translateY(-2px)';
+                      e.currentTarget.style.boxShadow = '0 6px 20px rgba(79, 70, 229, 0.4)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = 'translateY(0)';
+                      e.currentTarget.style.boxShadow = '0 4px 12px rgba(79, 70, 229, 0.3)';
+                    }}
                   >
-                    <PlusIcon className="h-5 w-5 mr-2" />
+                    <PlusIcon className="h-5 w-5" />
                     Upload Template
                   </button>
                 </div>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+              gap: '24px'
+            }}>
               {templates.map((template) => (
                 <div
                   key={template.id}
-                  className="bg-white rounded-lg shadow hover:shadow-md transition-shadow p-4"
+                  style={{
+                    backgroundColor: 'white',
+                    borderRadius: '16px',
+                    padding: '28px',
+                    boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+                    border: '1px solid #f1f5f9',
+                    transition: 'all 0.3s ease',
+                    position: 'relative'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-4px)';
+                    e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.12)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 4px 24px rgba(0, 0, 0, 0.06)';
+                  }}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center">
-                        <DocumentTextIcon className="h-5 w-5 text-gray-400 mr-2" />
-                        <h4 className="text-sm font-medium text-gray-900 truncate">
+                  <div style={{ marginBottom: '20px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
+                      <div style={{
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '12px',
+                        background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginRight: '16px'
+                      }}>
+                        <DocumentTextIcon className="h-6 w-6 text-white" />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <h4 style={{
+                          fontSize: '18px',
+                          fontWeight: '600',
+                          color: '#1f2937',
+                          margin: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
                           {template.name}
                         </h4>
-                      </div>
-                      {template.description && (
-                        <p className="mt-1 text-xs text-gray-500 line-clamp-2">
-                          {template.description}
-                        </p>
-                      )}
-                      <div className="mt-2 flex items-center space-x-4 text-xs text-gray-500">
-                        <span>{getTemplateTypeLabel(template.template_type as DocumentTemplateType)}</span>
-                        <span>v{template.version}</span>
-                      </div>
-                      <div className="mt-1 flex items-center space-x-2">
-                        {template.is_system_template && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">
-                            System
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                          <span style={{
+                            fontSize: '13px',
+                            color: '#6b7280',
+                            backgroundColor: '#f3f4f6',
+                            padding: '3px 10px',
+                            borderRadius: '12px',
+                            fontWeight: '500'
+                          }}>
+                            {getTemplateTypeLabel(template.template_type as DocumentTemplateType)}
                           </span>
-                        )}
-                        {template.is_firm_default && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            Default
-                          </span>
-                        )}
-                        <span className={`inline-flex items-center ${
-                          template.is_active 
-                            ? 'text-green-600' 
-                            : 'text-gray-400'
-                        }`}>
-                          {template.is_active ? (
-                            <CheckCircleIcon className="h-4 w-4" />
-                          ) : (
-                            <XCircleIcon className="h-4 w-4" />
-                          )}
-                        </span>
+                          <span style={{ fontSize: '12px', color: '#9ca3af' }}>v{template.version}</span>
+                        </div>
                       </div>
                     </div>
+                    {template.description && (
+                      <p style={{
+                        fontSize: '14px',
+                        color: '#6b7280',
+                        lineHeight: '1.5',
+                        marginBottom: '12px',
+                        overflow: 'hidden',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical'
+                      }}>
+                        {template.description}
+                      </p>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {template.is_system_template && (
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '4px 12px',
+                          borderRadius: '16px',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                          backgroundColor: '#e5e7eb',
+                          color: '#374151'
+                        }}>
+                          System
+                        </span>
+                      )}
+                      {template.is_firm_default && (
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '4px 12px',
+                          borderRadius: '16px',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                          backgroundColor: '#dcfce7',
+                          color: '#166534'
+                        }}>
+                          Default
+                        </span>
+                      )}
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        marginLeft: 'auto',
+                        color: template.is_active ? '#10b981' : '#9ca3af'
+                      }}>
+                        {template.is_active ? (
+                          <CheckCircleIcon className="h-5 w-5" />
+                        ) : (
+                          <XCircleIcon className="h-5 w-5" />
+                        )}
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-4 flex justify-end space-x-2">
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    gap: '8px',
+                    paddingTop: '16px',
+                    borderTop: '1px solid #f3f4f6'
+                  }}>
                     <button
                       onClick={() => handleDownload(template)}
-                      className="text-gray-400 hover:text-gray-600"
+                      style={{
+                        padding: '8px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        backgroundColor: 'transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease',
+                        color: '#6b7280'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#f3f4f6';
+                        e.currentTarget.style.color = '#4b5563';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = '#6b7280';
+                      }}
                       title="Download"
                     >
                       <CloudArrowDownIcon className="h-5 w-5" />
@@ -321,14 +531,46 @@ export default function TemplateManagement() {
                       <>
                         <button
                           onClick={() => handleEdit(template)}
-                          className="text-indigo-600 hover:text-indigo-900"
+                          style={{
+                            padding: '8px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: 'transparent',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            color: '#4f46e5'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.backgroundColor = '#e0e7ff';
+                            e.currentTarget.style.color = '#3730a3';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                            e.currentTarget.style.color = '#4f46e5';
+                          }}
                           title="Edit"
                         >
                           <PencilSquareIcon className="h-5 w-5" />
                         </button>
                         <button
                           onClick={() => handleDelete(template)}
-                          className="text-red-600 hover:text-red-900"
+                          style={{
+                            padding: '8px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: 'transparent',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            color: '#ef4444'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.backgroundColor = '#fee2e2';
+                            e.currentTarget.style.color = '#dc2626';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                            e.currentTarget.style.color = '#ef4444';
+                          }}
                           title="Delete"
                         >
                           <TrashIcon className="h-5 w-5" />
@@ -345,49 +587,129 @@ export default function TemplateManagement() {
 
       {/* Upload/Edit Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75" onClick={() => setShowUploadModal(false)} />
-            
-            <div className="relative bg-white rounded-lg max-w-lg w-full p-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                {editingTemplate ? 'Edit Template' : 'Upload Template'}
-              </h3>
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 50,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px'
+        }}>
+          <div 
+            style={{
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              backdropFilter: 'blur(4px)'
+            }}
+            onClick={() => setShowUploadModal(false)} 
+          />
+          <div style={{
+            position: 'relative',
+            backgroundColor: 'white',
+            borderRadius: '16px',
+            maxWidth: '600px',
+            width: '100%',
+            padding: '32px',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+            maxHeight: '90vh',
+            overflowY: 'auto'
+          }}>
+            <h3 style={{
+              fontSize: '24px',
+              fontWeight: '600',
+              color: '#1f2937',
+              marginBottom: '24px'
+            }}>
+              {editingTemplate ? 'Edit Template' : 'Upload Template'}
+            </h3>
               
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Template Name <span className="text-red-500">*</span>
+                <div style={{ marginBottom: '24px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#374151',
+                    marginBottom: '8px'
+                  }}>
+                    Template Name <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
                     type="text"
                     value={formData.name}
                     onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '16px',
+                      transition: 'all 0.2s ease',
+                      outline: 'none'
+                    }}
+                    onFocus={(e) => e.target.style.borderColor = '#4f46e5'}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                     required
                   />
                 </div>
 
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                <div style={{ marginBottom: '24px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#374151',
+                    marginBottom: '8px'
+                  }}>
                     Description
                   </label>
                   <textarea
                     value={formData.description}
                     onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                     rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '16px',
+                      transition: 'all 0.2s ease',
+                      outline: 'none',
+                      resize: 'vertical'
+                    }}
+                    onFocus={(e) => e.target.style.borderColor = '#4f46e5'}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                   />
                 </div>
 
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Template Type <span className="text-red-500">*</span>
+                <div style={{ marginBottom: '24px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#374151',
+                    marginBottom: '8px'
+                  }}>
+                    Template Type <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <select
                     value={formData.template_type}
                     onChange={(e) => setFormData(prev => ({ ...prev, template_type: e.target.value as DocumentTemplateType }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '16px',
+                      transition: 'all 0.2s ease',
+                      outline: 'none',
+                      backgroundColor: 'white',
+                      cursor: 'pointer'
+                    }}
+                    onFocus={(e) => e.target.style.borderColor = '#4f46e5'}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                     required
                   >
                     {Object.values(DocumentTemplateType).map(type => (
@@ -398,8 +720,14 @@ export default function TemplateManagement() {
                   </select>
                 </div>
 
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                <div style={{ marginBottom: '24px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#374151',
+                    marginBottom: '8px'
+                  }}>
                     Category
                   </label>
                   <select
@@ -408,7 +736,19 @@ export default function TemplateManagement() {
                       ...prev, 
                       category_id: e.target.value ? parseInt(e.target.value) : undefined 
                     }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '16px',
+                      transition: 'all 0.2s ease',
+                      outline: 'none',
+                      backgroundColor: 'white',
+                      cursor: 'pointer'
+                    }}
+                    onFocus={(e) => e.target.style.borderColor = '#4f46e5'}
+                    onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                   >
                     <option value="">Select a category</option>
                     {categories.map(category => (
@@ -419,43 +759,136 @@ export default function TemplateManagement() {
                   </select>
                 </div>
 
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                <div style={{ marginBottom: '24px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#374151',
+                    marginBottom: '8px'
+                  }}>
                     Template File
                   </label>
-                  <div {...getRootProps()} className="border-2 border-dashed border-gray-300 rounded-md p-6 text-center cursor-pointer hover:border-gray-400">
+                  <div 
+                    {...getRootProps()} 
+                    style={{
+                      border: '2px dashed #d1d5db',
+                      borderRadius: '12px',
+                      padding: '32px',
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      backgroundColor: '#f9fafb'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = '#4f46e5';
+                      e.currentTarget.style.backgroundColor = '#f5f3ff';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = '#d1d5db';
+                      e.currentTarget.style.backgroundColor = '#f9fafb';
+                    }}
+                  >
                     <input {...getInputProps()} />
                     {formData.file ? (
-                      <div className="text-sm text-gray-600">
-                        <DocumentTextIcon className="mx-auto h-8 w-8 text-gray-400 mb-2" />
-                        <p>{formData.file.name}</p>
-                        <p className="text-xs text-gray-500 mt-1">Click or drag to replace</p>
+                      <div>
+                        <div style={{
+                          width: '48px',
+                          height: '48px',
+                          borderRadius: '12px',
+                          background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          margin: '0 auto 12px'
+                        }}>
+                          <DocumentTextIcon className="h-6 w-6 text-white" />
+                        </div>
+                        <p style={{ fontSize: '16px', color: '#1f2937', fontWeight: '500' }}>{formData.file.name}</p>
+                        <p style={{ fontSize: '14px', color: '#6b7280', marginTop: '4px' }}>Click or drag to replace</p>
                       </div>
                     ) : (
-                      <div className="text-sm text-gray-600">
-                        <CloudArrowDownIcon className="mx-auto h-8 w-8 text-gray-400 mb-2" />
-                        <p>Drag and drop a file here, or click to select</p>
-                        <p className="text-xs text-gray-500 mt-1">Supported: DOCX, PDF, HTML</p>
+                      <div>
+                        <div style={{
+                          width: '48px',
+                          height: '48px',
+                          borderRadius: '12px',
+                          backgroundColor: '#e5e7eb',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          margin: '0 auto 12px'
+                        }}>
+                          <CloudArrowDownIcon className="h-6 w-6 text-gray-600" />
+                        </div>
+                        <p style={{ fontSize: '16px', color: '#1f2937', fontWeight: '500' }}>Drag and drop a file here, or click to select</p>
+                        <p style={{ fontSize: '14px', color: '#6b7280', marginTop: '4px' }}>Supported: DOCX, PDF, HTML</p>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="flex justify-end space-x-3 pt-4">
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px',
+                  paddingTop: '24px',
+                  borderTop: '1px solid #e5e7eb',
+                  marginTop: '32px'
+                }}>
                   <button
                     type="button"
                     onClick={() => {
                       setShowUploadModal(false);
                       resetForm();
                     }}
-                    className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    style={{
+                      padding: '12px 24px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      fontSize: '15px',
+                      fontWeight: '500',
+                      color: '#374151',
+                      backgroundColor: 'white',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = '#f3f4f6';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'white';
+                    }}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={createMutation.isPending || updateMutation.isPending}
-                    className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-400"
+                    style={{
+                      padding: '12px 24px',
+                      border: 'none',
+                      borderRadius: '8px',
+                      fontSize: '15px',
+                      fontWeight: '500',
+                      color: 'white',
+                      background: createMutation.isPending || updateMutation.isPending 
+                        ? '#9ca3af' 
+                        : 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                      cursor: createMutation.isPending || updateMutation.isPending ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.2s ease',
+                      boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!createMutation.isPending && !updateMutation.isPending) {
+                        e.currentTarget.style.transform = 'translateY(-2px)';
+                        e.currentTarget.style.boxShadow = '0 6px 20px rgba(79, 70, 229, 0.4)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = 'translateY(0)';
+                      e.currentTarget.style.boxShadow = '0 4px 12px rgba(79, 70, 229, 0.3)';
+                    }}
                   >
                     {createMutation.isPending || updateMutation.isPending ? 'Saving...' : 'Save Template'}
                   </button>
@@ -463,8 +896,7 @@ export default function TemplateManagement() {
               </form>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
   );
 }

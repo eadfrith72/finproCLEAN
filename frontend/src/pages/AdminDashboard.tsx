@@ -175,6 +175,30 @@ export default function AdminDashboard() {
     }
   ];
 
+  const investmentCards: DashboardCard[] = [
+    {
+      title: 'Asset Classes',
+      description: 'Define asset types and risk characteristics',
+      icon: '💼',
+      color: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
+      link: '/asset-classes'
+    },
+    {
+      title: 'Approved Investments',
+      description: 'Manage approved investment products',
+      icon: '📌',
+      color: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+      link: '/approved-investments'
+    },
+    {
+      title: 'Model Portfolios',
+      description: 'Create portfolios with target allocations',
+      icon: '🎯',
+      color: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+      link: '/model-portfolios'
+    }
+  ];
+
   const renderCardGrid = (cards: DashboardCard[], title: string) => (
     <div style={{ marginBottom: '48px' }}>
       <h2 style={{ 
@@ -351,6 +375,9 @@ export default function AdminDashboard() {
 
         {/* Financial Assumptions Section */}
         {renderCardGrid(assumptionCards, 'Financial Assumptions')}
+
+        {/* Investment Management Section */}
+        {renderCardGrid(investmentCards, 'Investment Management')}
       </div>
     </div>
   );

@@ -20,14 +20,20 @@ import ProtectedRoute from './components/ProtectedRoute';
 import StaffManagement from './components/StaffManagement';
 import FirmSettings from './components/FirmSettings';
 import RiskAssessmentWizard from './components/RiskAssessmentWizard';
-import RiskProfileManagement from './components/RiskProfileManagement';
+import RiskProfileManagement from './pages/RiskProfileManagement';
 import KiwiSaverPlanner from './components/KiwiSaverPlanner';
 import TaxManagement from './components/TaxManagement';
 import EmailVerification from './components/EmailVerification';
 import AcceptInvitation from './components/AcceptInvitation';
 import ResendVerification from './components/ResendVerification';
-import TestPage from './components/TestPage';
 import Documents from './pages/Documents';
+import AssetClassManagement from './pages/AssetClassManagement';
+import ApprovedInvestments from './pages/ApprovedInvestments';
+import ModelPortfolios from './pages/ModelPortfolios';
+import ModelPortfolioBuilder from './pages/ModelPortfolioBuilder';
+import PortfolioDebug from './components/PortfolioDebug';
+import InvestmentImport from './components/InvestmentImport';
+import TestPage from './pages/TestPage';
 
 const queryClient = new QueryClient();
 
@@ -175,6 +181,56 @@ function AppRoutes() {
         <ProtectedRoute>
           <Layout>
             <Documents />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/test" element={<TestPage />} />
+      
+      <Route path="/asset-classes" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <AssetClassManagement />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/approved-investments" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <ApprovedInvestments />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/model-portfolios" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <ModelPortfolios />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/model-portfolios/:portfolioId/builder" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <ModelPortfolioBuilder />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/model-portfolios/:portfolioId/debug" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <PortfolioDebug />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/investment-import" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <InvestmentImport />
           </Layout>
         </ProtectedRoute>
       } />

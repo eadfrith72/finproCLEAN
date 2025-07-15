@@ -4,11 +4,12 @@ from typing import List
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
 from app.middleware.auth import get_firm_filtered_query
-from app.models import Client, IncomeStream, ExpenseCategory, LumpSum, RetirementProjection, User
+from app.models import Client, IncomeStream, ExpenseCategory, LumpSum, RetirementProjection, User, RecurringExpense
 from app.schemas import (
     IncomeStreamCreate, IncomeStreamUpdate, IncomeStreamResponse,
     ExpenseCategoryCreate, ExpenseCategoryUpdate, ExpenseCategoryResponse,
     LumpSumCreate, LumpSumUpdate, LumpSumResponse,
+    RecurringExpenseCreate, RecurringExpenseUpdate, RecurringExpenseResponse,
     RetirementProjectionCreate, RetirementProjectionUpdate, RetirementProjectionResponse,
     RetirementSummary
 )
@@ -279,3 +280,148 @@ def compare_risk_scenarios(
         print(f"Error type: {type(e).__name__}")
         print(f"Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+# RECURRING EXPENSES ENDPOINTS
+
+@router.get("/{client_id}/recurring-expenses", response_model=List[RecurringExpenseResponse])
+def get_recurring_expenses(
+    client_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Get all recurring expenses for a client"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    recurring_expenses = db.query(RecurringExpense).filter(
+        RecurringExpense.client_id == client_id
+    ).all()
+    
+    return recurring_expenses
+
+
+@router.post("/{client_id}/recurring-expenses", response_model=RecurringExpenseResponse)
+def create_recurring_expense(
+    client_id: int, 
+    recurring_expense: RecurringExpenseCreate, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Create a new recurring expense for a client"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    # Create recurring expense
+    db_recurring_expense = RecurringExpense(
+        client_id=client_id,
+        **recurring_expense.dict()
+    )
+    db.add(db_recurring_expense)
+    db.commit()
+    db.refresh(db_recurring_expense)
+    
+    return db_recurring_expense
+
+
+@router.get("/{client_id}/recurring-expenses/{recurring_expense_id}", response_model=RecurringExpenseResponse)
+def get_recurring_expense(
+    client_id: int, 
+    recurring_expense_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Get a specific recurring expense"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    recurring_expense = db.query(RecurringExpense).filter(
+        RecurringExpense.id == recurring_expense_id,
+        RecurringExpense.client_id == client_id
+    ).first()
+    
+    if not recurring_expense:
+        raise HTTPException(status_code=404, detail="Recurring expense not found")
+    
+    return recurring_expense
+
+
+@router.put("/{client_id}/recurring-expenses/{recurring_expense_id}", response_model=RecurringExpenseResponse)
+def update_recurring_expense(
+    client_id: int, 
+    recurring_expense_id: int, 
+    recurring_expense_update: RecurringExpenseUpdate, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Update a recurring expense"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    recurring_expense = db.query(RecurringExpense).filter(
+        RecurringExpense.id == recurring_expense_id,
+        RecurringExpense.client_id == client_id
+    ).first()
+    
+    if not recurring_expense:
+        raise HTTPException(status_code=404, detail="Recurring expense not found")
+    
+    # Update the recurring expense
+    update_data = recurring_expense_update.dict(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(recurring_expense, field, value)
+    
+    db.commit()
+    db.refresh(recurring_expense)
+    
+    return recurring_expense
+
+
+@router.delete("/{client_id}/recurring-expenses/{recurring_expense_id}")
+def delete_recurring_expense(
+    client_id: int, 
+    recurring_expense_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Delete a recurring expense"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    recurring_expense = db.query(RecurringExpense).filter(
+        RecurringExpense.id == recurring_expense_id,
+        RecurringExpense.client_id == client_id
+    ).first()
+    
+    if not recurring_expense:
+        raise HTTPException(status_code=404, detail="Recurring expense not found")
+    
+    db.delete(recurring_expense)
+    db.commit()
+    
+    return {"message": "Recurring expense deleted successfully"}

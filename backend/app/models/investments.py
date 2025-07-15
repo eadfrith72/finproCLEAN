@@ -176,6 +176,7 @@ class ModelPortfolio(BaseModel):
     # Relationships
     firm = relationship("Firm", back_populates="model_portfolios")
     risk_profile = relationship("RiskProfile")
+    investment_selections = relationship("PortfolioInvestmentSelection", back_populates="model_portfolio", cascade="all, delete-orphan")
     
     def get_total_defensive_allocation(self) -> float:
         """Calculate total defensive allocation"""
@@ -187,6 +188,31 @@ class ModelPortfolio(BaseModel):
                 # Would need to look up asset class defensive percentage
                 pass
         return total_defensive
+
+
+class PortfolioInvestmentSelection(BaseModel):
+    """
+    Specific investment selections within a model portfolio
+    """
+    __tablename__ = "portfolio_investment_selections"
+    
+    model_portfolio_id = Column(Integer, ForeignKey("model_portfolios.id"), nullable=False)
+    approved_investment_id = Column(Integer, ForeignKey("approved_investments.id"), nullable=False)
+    asset_class_id = Column(Integer, ForeignKey("asset_classes.id"), nullable=False)
+    
+    # Allocation within the asset class
+    allocation_percentage = Column(Float, nullable=False)  # % of the asset class allocation
+    
+    # Optional override for expected returns
+    override_expected_return = Column(Float)
+    
+    # Notes about this selection
+    notes = Column(Text)
+    
+    # Relationships
+    model_portfolio = relationship("ModelPortfolio", back_populates="investment_selections")
+    approved_investment = relationship("ApprovedInvestment")
+    asset_class = relationship("AssetClass")
 
 
 class InvestmentRestriction(BaseModel):

@@ -4,6 +4,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { createRoot } from 'react-dom/client';
+import IncomeStreams from '../components/IncomeStreams';
+import ExpenseCategories from '../components/ExpenseCategories';
+import LumpSums from '../components/LumpSums';
+import RecurringExpenses from '../components/RecurringExpenses';
 
 interface ProjectionData {
   client_info: {
@@ -61,6 +65,7 @@ interface YearlyProjection {
   net_cashflow: number;
   investment_returns: number;
   total_assets: number;
+  lump_sum: number;
   risk_profile: string;
   tax_paid?: number;
 }
@@ -937,6 +942,16 @@ export default function RetirementPlanner() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
 
+  // Function to refresh retirement calculations when financial data changes
+  const refreshCalculations = () => {
+    queryClient.invalidateQueries({ queryKey: ['retirement-projection', clientId] });
+    // Also refresh the component queries for updated totals
+    queryClient.invalidateQueries({ queryKey: ['income-streams', clientId] });
+    queryClient.invalidateQueries({ queryKey: ['expense-categories', clientId] });
+    queryClient.invalidateQueries({ queryKey: ['lump-sums', clientId] });
+    queryClient.invalidateQueries({ queryKey: ['recurring-expenses', clientId] });
+  };
+
   // Add CSS to hide number input spinners
   React.useEffect(() => {
     const style = document.createElement('style');
@@ -951,11 +966,14 @@ export default function RetirementPlanner() {
       }
     `;
     document.head.appendChild(style);
-    return () => document.head.removeChild(style);
+    return () => {
+      document.head.removeChild(style);
+    };
   }, []);
   const [activeTab, setActiveTab] = useState<'overview' | 'projections' | 'scenarios' | 'settings' | 'assumptions'>('overview');
   const [chartScenario, setChartScenario] = useState<'target' | 'all'>('all'); // Default to scenario comparison
   const [showMonteCarlo, setShowMonteCarlo] = useState(false); // Toggle for Monte Carlo simulation
+  const [planningMode, setPlanningMode] = useState<'quick' | 'detailed'>('detailed'); // Planning mode toggle
   
   // Investment settings state - will be populated from client/firm data
   const [investmentSettings, setInvestmentSettings] = useState({
@@ -970,6 +988,12 @@ export default function RetirementPlanner() {
 
   // Selected family member to illustrate
   const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
+  
+  // State for managing financial data sections
+  const [showIncomeDetails, setShowIncomeDetails] = useState(false);
+  const [showExpenseDetails, setShowExpenseDetails] = useState(false);
+  const [showLumpSumDetails, setShowLumpSumDetails] = useState(false);
+  const [showRecurringExpenseDetails, setShowRecurringExpenseDetails] = useState(false);
 
   // State to track the last calculated settings (initialized with empty settings)
   const [lastCalculatedSettings, setLastCalculatedSettings] = useState({
@@ -1063,6 +1087,32 @@ export default function RetirementPlanner() {
     queryFn: async () => {
       const response = await axios.get(
         `http://localhost:8002/api/clients/${clientId}/family-members`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    enabled: !!clientId && !!token
+  });
+
+  // Fetch income streams for calculations
+  const { data: incomeStreams } = useQuery({
+    queryKey: ['income-streams', clientId],
+    queryFn: async () => {
+      const response = await axios.get(
+        `http://localhost:8002/api/retirement/${clientId}/income-streams`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    enabled: !!clientId && !!token
+  });
+
+  // Fetch expense categories for calculations
+  const { data: expenseCategories } = useQuery({
+    queryKey: ['expense-categories', clientId],
+    queryFn: async () => {
+      const response = await axios.get(
+        `http://localhost:8002/api/retirement/${clientId}/expense-categories`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       return response.data;
@@ -2438,12 +2488,81 @@ export default function RetirementPlanner() {
       {/* Tab Content */}
       {activeTab === 'overview' && (
         <div>
+          {/* Planning Mode Toggle */}
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            padding: '20px',
+            marginBottom: '20px',
+            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+            border: '1px solid #f1f5f9'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+                📊 Planning Mode
+              </h3>
+              <div style={{
+                display: 'flex',
+                backgroundColor: '#f3f4f6',
+                borderRadius: '8px',
+                padding: '4px'
+              }}>
+                <button
+                  onClick={() => setPlanningMode('quick')}
+                  style={{
+                    backgroundColor: planningMode === 'quick' ? '#3b82f6' : 'transparent',
+                    color: planningMode === 'quick' ? 'white' : '#6b7280',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '8px 16px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  ⚡ Quick Summary
+                </button>
+                <button
+                  onClick={() => setPlanningMode('detailed')}
+                  style={{
+                    backgroundColor: planningMode === 'detailed' ? '#3b82f6' : 'transparent',
+                    color: planningMode === 'detailed' ? 'white' : '#6b7280',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '8px 16px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  📊 Detailed Planning
+                </button>
+              </div>
+            </div>
+            
+            <div style={{ fontSize: '14px', color: '#6b7280' }}>
+              {planningMode === 'quick' ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>⚡</span>
+                  <span>Fast client summaries using simple annual contribution and withdrawal amounts</span>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>📊</span>
+                  <span>Comprehensive planning using detailed income streams, expenses, lump sums, and recurring payments</span>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Investment Settings & Chart Side by Side */}
           <div style={{ 
             display: 'flex',
             flexDirection: window.innerWidth > 768 ? 'row' : 'column',
             gap: '16px', 
-            marginBottom: '30px',
+            marginBottom: planningMode === 'detailed' ? '16px' : '30px',
             maxWidth: '100%',
             overflow: 'hidden'
           }}>
@@ -2507,12 +2626,13 @@ export default function RetirementPlanner() {
                   />
                 </div>
 
-                {/* Annual Contributions */}
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#374151', marginBottom: '5px' }}>
-                    Add annually before retirement ($)
-                  </label>
-                  <input
+                {/* Quick Summary Mode - Annual Contributions */}
+                {planningMode === 'quick' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#374151', marginBottom: '5px' }}>
+                      ⚡ Add annually before retirement ($)
+                    </label>
+                    <input
                     type="text"
                     value={formatNumberWithCommas(investmentSettings.annualContributions)}
                     onChange={(e) => setInvestmentSettings(prev => ({ ...prev, annualContributions: parseFormattedNumber(e.target.value) }))}
@@ -2538,13 +2658,18 @@ export default function RetirementPlanner() {
                     onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
                     onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                   />
-                </div>
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
+                    Manual override for quick summaries
+                  </div>
+                  </div>
+                )}
 
-                {/* Annual Withdrawals */}
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#374151', marginBottom: '5px' }}>
-                    Withdraw annually in retirement ($)
-                  </label>
+                {/* Quick Summary Mode - Annual Withdrawals */}
+                {planningMode === 'quick' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', color: '#374151', marginBottom: '5px' }}>
+                      ⚡ Withdraw annually in retirement ($)
+                    </label>
                   <input
                     type="text"
                     value={formatNumberWithCommas(investmentSettings.annualWithdrawals)}
@@ -2571,7 +2696,30 @@ export default function RetirementPlanner() {
                     onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
                     onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                   />
-                </div>
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
+                    Expected annual living expenses
+                  </div>
+                  </div>
+                )}
+
+                {/* Detailed Planning Mode - Summary of Data Sources */}
+                {planningMode === 'detailed' && (
+                  <div style={{
+                    backgroundColor: '#f0f9ff',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '8px',
+                    padding: '12px',
+                    marginBottom: '12px'
+                  }}>
+                    <div style={{ fontSize: '13px', fontWeight: '600', color: '#0369a1', marginBottom: '8px' }}>
+                      📊 Using Detailed Financial Data
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#0c4a6e', lineHeight: '1.4' }}>
+                      Calculations based on income streams, expense categories, lump sums, and recurring expenses. 
+                      Use the "Manage" buttons below to edit your financial data.
+                    </div>
+                  </div>
+                )}
 
                 {/* Risk Profiles */}
                 <div>
@@ -2690,7 +2838,8 @@ export default function RetirementPlanner() {
                     console.log('Full settings object:', investmentSettings);
                     recalculateMutation.mutate({
                       ...investmentSettings,
-                      familyMemberId: selectedMemberId
+                      familyMemberId: selectedMemberId,
+                      planningMode: planningMode
                     });
                   }}
                   disabled={recalculateMutation.isPending}
@@ -2715,7 +2864,8 @@ export default function RetirementPlanner() {
                     textOverflow: 'ellipsis'
                   }}
                 >
-                  {recalculateMutation.isPending ? '⏳ Calc...' : '🔄 Update'}
+                  {recalculateMutation.isPending ? '⏳ Calculating...' : 
+                   planningMode === 'quick' ? '⚡ Calculate Summary' : '📊 Calculate Detailed'}
                 </button>
               </div>
             </div>
@@ -2832,7 +2982,180 @@ export default function RetirementPlanner() {
             </div>
           </div>
 
+          {/* Financial Data Overview - Horizontal Strip for Detailed Mode */}
+          {planningMode === 'detailed' && (
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              padding: '20px',
+              marginBottom: '20px',
+              boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #f1f5f9'
+            }}>
+              <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937', marginBottom: '16px' }}>
+                📊 Financial Data Overview
+              </h3>
+              
+              <div style={{ 
+                display: 'grid', 
+                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
+                gap: '16px' 
+              }}>
+                {/* Income Summary */}
+                <div style={{
+                  backgroundColor: '#f0f9ff',
+                  border: '1px solid #e0f2fe',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: '#0369a1', marginBottom: '8px' }}>
+                    💰 Income Sources
+                  </div>
+                  <div style={{ fontSize: '24px', fontWeight: '700', color: '#1e40af' }}>
+                    {projection ? formatCurrency(projection.summary.retirement_income_adequacy.annual_income) : '$0'}
+                  </div>
+                  <button
+                    onClick={() => setShowIncomeDetails(!showIncomeDetails)}
+                    style={{
+                      marginTop: '8px',
+                      background: 'none',
+                      border: '1px solid #3b82f6',
+                      color: '#3b82f6',
+                      cursor: 'pointer',
+                      fontSize: '12px',
+                      fontWeight: '500',
+                      padding: '4px 12px',
+                      borderRadius: '4px',
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    Manage
+                  </button>
+                </div>
 
+                {/* Expense Summary */}
+                <div style={{
+                  backgroundColor: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: '#dc2626', marginBottom: '8px' }}>
+                    💸 Expenses
+                  </div>
+                  <div style={{ fontSize: '24px', fontWeight: '700', color: '#dc2626' }}>
+                    {projection ? formatCurrency(projection.summary.retirement_income_adequacy.annual_expenses) : '$0'}
+                  </div>
+                  <button
+                    onClick={() => setShowExpenseDetails(!showExpenseDetails)}
+                    style={{
+                      marginTop: '8px',
+                      background: 'none',
+                      border: '1px solid #dc2626',
+                      color: '#dc2626',
+                      cursor: 'pointer',
+                      fontSize: '12px',
+                      fontWeight: '500',
+                      padding: '4px 12px',
+                      borderRadius: '4px',
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    Manage
+                  </button>
+                </div>
+
+                {/* Lump Sum Summary */}
+                <div style={{
+                  backgroundColor: '#f0f4ff',
+                  border: '1px solid #c7d2fe',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: '#3730a3', marginBottom: '8px' }}>
+                    💰 Lump Sums
+                  </div>
+                  <div style={{ fontSize: '20px', fontWeight: '600', color: '#3730a3' }}>
+                    One-off Payments
+                  </div>
+                  <button
+                    onClick={() => setShowLumpSumDetails(!showLumpSumDetails)}
+                    style={{
+                      marginTop: '8px',
+                      background: 'none',
+                      border: '1px solid #6366f1',
+                      color: '#6366f1',
+                      cursor: 'pointer',
+                      fontSize: '12px',
+                      fontWeight: '500',
+                      padding: '4px 12px',
+                      borderRadius: '4px',
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    Manage
+                  </button>
+                </div>
+
+                {/* Recurring Expenses */}
+                <div style={{
+                  backgroundColor: '#fefce8',
+                  border: '1px solid #fde047',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600', color: '#ca8a04', marginBottom: '8px' }}>
+                    🔄 Recurring
+                  </div>
+                  <div style={{ fontSize: '20px', fontWeight: '600', color: '#ca8a04' }}>
+                    Future Expenses
+                  </div>
+                  <button
+                    onClick={() => setShowRecurringExpenseDetails(!showRecurringExpenseDetails)}
+                    style={{
+                      marginTop: '8px',
+                      background: 'none',
+                      border: '1px solid #eab308',
+                      color: '#eab308',
+                      cursor: 'pointer',
+                      fontSize: '12px',
+                      fontWeight: '500',
+                      padding: '4px 12px',
+                      borderRadius: '4px',
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    Manage
+                  </button>
+                </div>
+
+                {/* Net Surplus/Deficit */}
+                <div style={{
+                  backgroundColor: projection && projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#f0fdf4' : '#fef2f2',
+                  border: `1px solid ${projection && projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#dcfce7' : '#fecaca'}`,
+                  borderRadius: '8px',
+                  padding: '16px',
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600', 
+                    color: projection && projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#059669' : '#dc2626',
+                    marginBottom: '8px' 
+                  }}>
+                    {projection && projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '✓ Surplus' : '⚠️ Deficit'}
+                  </div>
+                  <div style={{ fontSize: '24px', fontWeight: '700', 
+                    color: projection && projection.summary.retirement_income_adequacy.surplus_deficit >= 0 ? '#059669' : '#dc2626' 
+                  }}>
+                    {projection ? formatCurrency(Math.abs(projection.summary.retirement_income_adequacy.surplus_deficit)) : '$0'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Likely End Values - matching old FinPro */}
           {console.log('=== LIKELY END VALUES DEBUG ===')}
@@ -2983,6 +3306,731 @@ export default function RetirementPlanner() {
           </div>
         </div>
       )}
+      
+      {/* Detailed Income Management Modal */}
+      {showIncomeDetails && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            width: '90%',
+            maxWidth: '800px',
+            maxHeight: '90vh',
+            overflow: 'auto',
+            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            <div style={{
+              padding: '20px',
+              borderBottom: '1px solid #e5e7eb',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, color: '#1f2937', fontWeight: '600' }}>
+                💰 Manage Income Sources
+              </h2>
+              <button
+                onClick={() => setShowIncomeDetails(false)}
+                style={{
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  fontSize: '24px',
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  padding: '4px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <IncomeStreams 
+              clientId={clientId} 
+              onDataChange={() => {
+                refreshCalculations();
+                setShowIncomeDetails(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Legacy Income Management - remove this section when ready */}
+      {activeTab === 'overview' && false && (
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '16px',
+            padding: '24px',
+            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+            border: '1px solid #f1f5f9',
+            marginTop: '20px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+                💰 Income Sources Management
+              </h3>
+              <button
+                onClick={() => setShowIncomeDetails(false)}
+                style={{
+                  background: 'none',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  padding: '6px 12px',
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: '500'
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <IncomeStreams clientId={clientId} onDataChange={refreshCalculations} />
+          </div>
+        )}
+
+      {/* Detailed Expense Management Modal */}
+      {showExpenseDetails && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            width: '90%',
+            maxWidth: '800px',
+            maxHeight: '90vh',
+            overflow: 'auto',
+            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            <div style={{
+              padding: '20px',
+              borderBottom: '1px solid #e5e7eb',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, color: '#1f2937', fontWeight: '600' }}>
+                💸 Manage Expense Categories
+              </h2>
+              <button
+                onClick={() => setShowExpenseDetails(false)}
+                style={{
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  fontSize: '24px',
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  padding: '4px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <ExpenseCategories 
+              clientId={clientId} 
+              onDataChange={() => {
+                refreshCalculations();
+                setShowExpenseDetails(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Legacy Expense Management - remove this section when ready */}
+      {activeTab === 'overview' && false && (
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '16px',
+            padding: '24px',
+            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+            border: '1px solid #f1f5f9',
+            marginTop: '20px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+                💸 Expense Categories Management
+              </h3>
+              <button
+                onClick={() => setShowExpenseDetails(false)}
+                style={{
+                  background: 'none',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  padding: '6px 12px',
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: '500'
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <ExpenseCategories clientId={clientId} onDataChange={refreshCalculations} />
+          </div>
+        )}
+
+      {/* Detailed Lump Sum Management Modal */}
+      {showLumpSumDetails && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            width: '90%',
+            maxWidth: '800px',
+            maxHeight: '90vh',
+            overflow: 'auto',
+            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            <div style={{
+              padding: '20px',
+              borderBottom: '1px solid #e5e7eb',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ margin: 0, color: '#1f2937', fontWeight: '600' }}>
+                💰 Manage Lump Sums
+              </h2>
+              <button
+                onClick={() => setShowLumpSumDetails(false)}
+                style={{
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  fontSize: '24px',
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  padding: '4px'
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <LumpSums 
+              clientId={clientId} 
+              onDataChange={() => {
+                refreshCalculations();
+                setShowLumpSumDetails(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Legacy Lump Sum Management - remove this section when ready */}
+      {activeTab === 'overview' && false && (
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '16px',
+            padding: '24px',
+            boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+            border: '1px solid #f1f5f9',
+            marginTop: '20px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
+                💰 Lump Sum Management
+              </h3>
+              <button
+                onClick={() => setShowLumpSumDetails(false)}
+                style={{
+                  background: 'none',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  padding: '6px 12px',
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: '500'
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <LumpSums clientId={clientId} onDataChange={refreshCalculations} />
+          </div>
+        )}
+
+        {/* Detailed Recurring Expense Management Modal */}
+        {showRecurringExpenseDetails && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}>
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              width: '90%',
+              maxWidth: '800px',
+              maxHeight: '90vh',
+              overflow: 'auto',
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+            }}>
+              <div style={{
+                padding: '20px',
+                borderBottom: '1px solid #e5e7eb',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}>
+                <h2 style={{ margin: 0, color: '#1f2937', fontWeight: '600' }}>
+                  🔄 Manage Recurring Expenses
+                </h2>
+                <button
+                  onClick={() => setShowRecurringExpenseDetails(false)}
+                  style={{
+                    backgroundColor: 'transparent',
+                    border: 'none',
+                    fontSize: '24px',
+                    cursor: 'pointer',
+                    color: '#6b7280',
+                    padding: '4px'
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <RecurringExpenses 
+                clientId={clientId} 
+                onDataChange={() => {
+                  refreshCalculations();
+                  setShowRecurringExpenseDetails(false);
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Surplus/Deficit Analysis Section */}
+        <div style={{
+          backgroundColor: 'white',
+          borderRadius: '12px',
+          padding: '20px',
+          boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+          border: '1px solid #f1f5f9',
+          marginTop: '20px'
+        }}>
+          <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', marginBottom: '16px' }}>
+            📊 Cashflow Analysis
+          </h3>
+          
+          {projection ? (() => {
+            // Calculate current financial position
+            const totalAnnualIncome = incomeStreams?.reduce((sum, stream) => 
+              sum + (stream.current_amount * (
+                stream.frequency === 'weekly' ? 52 :
+                stream.frequency === 'fortnightly' ? 26 :
+                stream.frequency === 'monthly' ? 12 :
+                stream.frequency === 'quarterly' ? 4 : 1
+              )), 0) || 0;
+            
+            const totalAnnualExpenses = expenseCategories?.reduce((sum, expense) => 
+              sum + (expense.current_amount * (
+                expense.frequency === 'weekly' ? 52 :
+                expense.frequency === 'fortnightly' ? 26 :
+                expense.frequency === 'monthly' ? 12 :
+                expense.frequency === 'quarterly' ? 4 : 1
+              )), 0) || 0;
+            
+            const currentSurplusDeficit = totalAnnualIncome - totalAnnualExpenses;
+            
+            // Get retirement scenario data (target scenario)
+            const targetScenario = projection.scenarios?.target;
+            const retirementYears = targetScenario?.yearly_projections?.filter(y => y.is_retired) || [];
+            const firstRetirementYear = retirementYears[0];
+            const averageRetirementIncome = retirementYears.length > 0 ? 
+              retirementYears.reduce((sum, year) => sum + year.annual_income, 0) / retirementYears.length : 0;
+            const averageRetirementExpenses = retirementYears.length > 0 ? 
+              retirementYears.reduce((sum, year) => sum + year.annual_expenses, 0) / retirementYears.length : 0;
+            const projectedSurplusDeficit = averageRetirementIncome - averageRetirementExpenses;
+            
+            // Calculate coverage ratios
+            const currentCoverageRatio = totalAnnualExpenses > 0 ? (totalAnnualIncome / totalAnnualExpenses) * 100 : 0;
+            const projectedCoverageRatio = averageRetirementExpenses > 0 ? (averageRetirementIncome / averageRetirementExpenses) * 100 : 0;
+            
+            // Calculate scenario-based retirement positions
+            const scenarios = ['low', 'target', 'high'];
+            const scenarioData = scenarios.map(scenario => {
+              const scenarioProjection = projection.scenarios?.[scenario];
+              const retirementYears = scenarioProjection?.yearly_projections?.filter(y => y.is_retired) || [];
+              const avgIncome = retirementYears.length > 0 ? 
+                retirementYears.reduce((sum, year) => sum + year.annual_income, 0) / retirementYears.length : 0;
+              const avgExpenses = retirementYears.length > 0 ? 
+                retirementYears.reduce((sum, year) => sum + year.annual_expenses, 0) / retirementYears.length : 0;
+              const surplus = avgIncome - avgExpenses;
+              const coverage = avgExpenses > 0 ? (avgIncome / avgExpenses) * 100 : 0;
+              
+              return {
+                scenario,
+                income: avgIncome,
+                expenses: avgExpenses,
+                surplus,
+                coverage
+              };
+            });
+
+            return (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                  {/* Current Position */}
+                  <div style={{
+                    backgroundColor: '#f8fafc',
+                    borderRadius: '8px',
+                    padding: '16px',
+                    border: '1px solid #e2e8f0'
+                  }}>
+                    <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
+                      Current Position
+                    </h4>
+                    
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Annual Income</span>
+                        <span style={{ fontWeight: '600', color: '#059669' }}>
+                          {formatCurrency(totalAnnualIncome)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Annual Expenses</span>
+                        <span style={{ fontWeight: '600', color: '#dc2626' }}>
+                          {formatCurrency(totalAnnualExpenses)}
+                        </span>
+                      </div>
+                      <div style={{ 
+                        borderTop: '1px solid #e5e7eb', 
+                        paddingTop: '8px',
+                        display: 'flex', 
+                        justifyContent: 'space-between' 
+                      }}>
+                        <span style={{ color: '#374151', fontSize: '14px', fontWeight: '600' }}>
+                          Net Surplus/Deficit
+                        </span>
+                        <span style={{ 
+                          fontWeight: '700', 
+                          color: currentSurplusDeficit >= 0 ? '#059669' : '#dc2626',
+                          fontSize: '16px'
+                        }}>
+                          {formatCurrency(currentSurplusDeficit)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Coverage Ratio</span>
+                        <span style={{ 
+                          fontWeight: '600', 
+                          color: currentCoverageRatio >= 100 ? '#059669' : '#dc2626' 
+                        }}>
+                          {currentCoverageRatio.toFixed(1)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  {/* Target Scenario Summary */}
+                  <div style={{
+                    backgroundColor: '#fef3c7',
+                    borderRadius: '8px',
+                    padding: '16px',
+                    border: '1px solid #fbbf24'
+                  }}>
+                    <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
+                      Target Retirement Position
+                    </h4>
+                    
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Annual Income</span>
+                        <span style={{ fontWeight: '600', color: '#059669' }}>
+                          {formatCurrency(averageRetirementIncome)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Annual Expenses</span>
+                        <span style={{ fontWeight: '600', color: '#dc2626' }}>
+                          {formatCurrency(averageRetirementExpenses)}
+                        </span>
+                      </div>
+                      <div style={{ 
+                        borderTop: '1px solid #e5e7eb', 
+                        paddingTop: '8px',
+                        display: 'flex', 
+                        justifyContent: 'space-between' 
+                      }}>
+                        <span style={{ color: '#374151', fontSize: '14px', fontWeight: '600' }}>
+                          Net Surplus/Deficit
+                        </span>
+                        <span style={{ 
+                          fontWeight: '700', 
+                          color: projectedSurplusDeficit >= 0 ? '#059669' : '#dc2626',
+                          fontSize: '16px'
+                        }}>
+                          {formatCurrency(projectedSurplusDeficit)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#6b7280', fontSize: '14px' }}>Coverage Ratio</span>
+                        <span style={{ 
+                          fontWeight: '600', 
+                          color: projectedCoverageRatio >= 100 ? '#059669' : '#dc2626' 
+                        }}>
+                          {projectedCoverageRatio.toFixed(1)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scenario Comparison Table */}
+                <div style={{
+                  backgroundColor: '#f9fafb',
+                  borderRadius: '8px',
+                  padding: '16px',
+                  border: '1px solid #e5e7eb'
+                }}>
+                  <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
+                    📈 Retirement Scenario Analysis
+                  </h4>
+                  
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
+                          <th style={{ textAlign: 'left', padding: '8px 12px', fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                            Scenario
+                          </th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                            Avg. Income
+                          </th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                            Avg. Expenses
+                          </th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                            Net Surplus/Deficit
+                          </th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', fontWeight: '600', color: '#374151', fontSize: '14px' }}>
+                            Coverage %
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {scenarioData.map((data, index) => {
+                          const scenarioColors = {
+                            'low': { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' },
+                            'target': { bg: '#f0f9ff', border: '#bae6fd', text: '#1e40af' },
+                            'high': { bg: '#f0fdf4', border: '#bbf7d0', text: '#15803d' }
+                          };
+                          const colors = scenarioColors[data.scenario as keyof typeof scenarioColors];
+                          
+                          return (
+                            <tr 
+                              key={data.scenario}
+                              style={{ 
+                                borderBottom: index < scenarioData.length - 1 ? '1px solid #f3f4f6' : 'none'
+                              }}
+                            >
+                              <td style={{ 
+                                padding: '12px', 
+                                fontWeight: '600',
+                                color: colors.text,
+                                textTransform: 'capitalize'
+                              }}>
+                                <div style={{
+                                  display: 'inline-block',
+                                  padding: '4px 8px',
+                                  backgroundColor: colors.bg,
+                                  border: `1px solid ${colors.border}`,
+                                  borderRadius: '6px',
+                                  fontSize: '13px'
+                                }}>
+                                  {data.scenario}
+                                </div>
+                              </td>
+                              <td style={{ 
+                                padding: '12px', 
+                                textAlign: 'right', 
+                                fontWeight: '600',
+                                color: '#059669'
+                              }}>
+                                {formatCurrency(data.income)}
+                              </td>
+                              <td style={{ 
+                                padding: '12px', 
+                                textAlign: 'right', 
+                                fontWeight: '600',
+                                color: '#dc2626'
+                              }}>
+                                {formatCurrency(data.expenses)}
+                              </td>
+                              <td style={{ 
+                                padding: '12px', 
+                                textAlign: 'right', 
+                                fontWeight: '700',
+                                color: data.surplus >= 0 ? '#059669' : '#dc2626'
+                              }}>
+                                {formatCurrency(data.surplus)}
+                              </td>
+                              <td style={{ 
+                                padding: '12px', 
+                                textAlign: 'right', 
+                                fontWeight: '600',
+                                color: data.coverage >= 100 ? '#059669' : '#dc2626'
+                              }}>
+                                {data.coverage.toFixed(1)}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  
+                  <div style={{
+                    marginTop: '12px',
+                    padding: '8px 12px',
+                    backgroundColor: '#fffbeb',
+                    borderRadius: '6px',
+                    border: '1px solid #fbbf24',
+                    fontSize: '12px',
+                    color: '#92400e'
+                  }}>
+                    💡 Scenarios show different market return assumptions. Low = conservative returns, Target = expected returns, High = optimistic returns.
+                  </div>
+                </div>
+              </>
+            );
+          })() : (
+            <div style={{ textAlign: 'center', padding: '20px', color: '#6b7280' }}>
+              Run calculations to see cashflow analysis
+            </div>
+          )}
+          
+          {/* Key Insights */}
+          {projection && (() => {
+            const totalAnnualIncome = incomeStreams?.reduce((sum, stream) => 
+              sum + (stream.current_amount * (
+                stream.frequency === 'weekly' ? 52 :
+                stream.frequency === 'fortnightly' ? 26 :
+                stream.frequency === 'monthly' ? 12 :
+                stream.frequency === 'quarterly' ? 4 : 1
+              )), 0) || 0;
+            
+            const totalAnnualExpenses = expenseCategories?.reduce((sum, expense) => 
+              sum + (expense.current_amount * (
+                expense.frequency === 'weekly' ? 52 :
+                expense.frequency === 'fortnightly' ? 26 :
+                expense.frequency === 'monthly' ? 12 :
+                expense.frequency === 'quarterly' ? 4 : 1
+              )), 0) || 0;
+            
+            const currentSurplusDeficit = totalAnnualIncome - totalAnnualExpenses;
+            
+            const targetScenario = projection.scenarios?.target;
+            const retirementYears = targetScenario?.yearly_projections?.filter(y => y.is_retired) || [];
+            const averageRetirementIncome = retirementYears.length > 0 ? 
+              retirementYears.reduce((sum, year) => sum + year.annual_income, 0) / retirementYears.length : 0;
+            const averageRetirementExpenses = retirementYears.length > 0 ? 
+              retirementYears.reduce((sum, year) => sum + year.annual_expenses, 0) / retirementYears.length : 0;
+            const projectedSurplusDeficit = averageRetirementIncome - averageRetirementExpenses;
+            
+            const incomeChange = averageRetirementIncome - totalAnnualIncome;
+            const expenseChange = averageRetirementExpenses - totalAnnualExpenses;
+            const netPositionChange = projectedSurplusDeficit - currentSurplusDeficit;
+            
+            return (
+              <div style={{
+                marginTop: '20px',
+                padding: '16px',
+                backgroundColor: '#f0f9ff',
+                borderRadius: '8px',
+                border: '1px solid #bae6fd'
+              }}>
+                <h4 style={{ fontSize: '14px', fontWeight: '600', color: '#1f2937', marginBottom: '12px' }}>
+                  💡 Key Insights
+                </h4>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#374151' }}>Income Change in Retirement:</span>
+                    <span style={{ 
+                      fontWeight: '600', 
+                      color: incomeChange >= 0 ? '#059669' : '#dc2626' 
+                    }}>
+                      {incomeChange >= 0 ? '+' : ''}{formatCurrency(incomeChange)}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#374151' }}>Expense Change in Retirement:</span>
+                    <span style={{ 
+                      fontWeight: '600', 
+                      color: expenseChange <= 0 ? '#059669' : '#dc2626' 
+                    }}>
+                      {expenseChange >= 0 ? '+' : ''}{formatCurrency(expenseChange)}
+                    </span>
+                  </div>
+                  <div style={{ 
+                    borderTop: '1px solid #bae6fd', 
+                    paddingTop: '8px',
+                    display: 'flex', 
+                    justifyContent: 'space-between' 
+                  }}>
+                    <span style={{ color: '#374151', fontWeight: '600' }}>
+                      Net Position Change:
+                    </span>
+                    <span style={{ 
+                      fontWeight: '700', 
+                      color: netPositionChange >= 0 ? '#059669' : '#dc2626' 
+                    }}>
+                      {netPositionChange >= 0 ? '+' : ''}{formatCurrency(netPositionChange)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
 
       {activeTab === 'projections' && (
         <div>
