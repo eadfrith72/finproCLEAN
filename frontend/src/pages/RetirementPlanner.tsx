@@ -5,7 +5,7 @@ import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { createRoot } from 'react-dom/client';
 import IncomeStreams from '../components/IncomeStreams';
-import ExpenseCategories from '../components/ExpenseCategories';
+import ExpenseManagement from '../components/ExpenseManagement';
 import LumpSums from '../components/LumpSums';
 import RecurringExpenses from '../components/RecurringExpenses';
 
@@ -3448,7 +3448,7 @@ export default function RetirementPlanner() {
                 ×
               </button>
             </div>
-            <ExpenseCategories 
+            <ExpenseManagement 
               clientId={clientId} 
               onDataChange={() => {
                 refreshCalculations();
@@ -3489,7 +3489,7 @@ export default function RetirementPlanner() {
                 Close
               </button>
             </div>
-            <ExpenseCategories clientId={clientId} onDataChange={refreshCalculations} />
+            <ExpenseManagement clientId={clientId} onDataChange={refreshCalculations} />
           </div>
         )}
 

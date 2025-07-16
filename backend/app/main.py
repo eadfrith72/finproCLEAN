@@ -14,6 +14,7 @@ from app.api.risk_assessment import router as risk_assessment_router
 from app.api.tax import router as tax_router
 from app.api.documents import router as documents_router
 from app.api.investments import router as investments_router
+from app.api.client_portfolios import router as client_portfolios_router
 
 # Import middleware
 from app.middleware.auth import (
@@ -87,6 +88,7 @@ app.include_router(risk_assessment_router, prefix="/api/risk", tags=["risk-asses
 app.include_router(tax_router, prefix="/api/tax", tags=["tax"])
 app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
 app.include_router(investments_router, prefix="/api/investments", tags=["investments"])
+app.include_router(client_portfolios_router, prefix="/api", tags=["client-portfolios"])
 
 
 @app.get("/")

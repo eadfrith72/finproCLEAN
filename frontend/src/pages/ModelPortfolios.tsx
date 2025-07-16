@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Trash2, PieChart, Info, Settings } from 'lucide-react';
+import { Plus, Pencil, Trash2, PieChart, Info, Settings, Search, AlertTriangle, CheckCircle, Shuffle } from 'lucide-react';
 import { investmentApi } from '../api/investments';
 import type { 
   ModelPortfolio, 
   ModelPortfolioCreate, 
   AssetClass,
   AssetAllocationItem,
-  PortfolioAllocationDetailsResponse 
+  PortfolioAllocationDetailsResponse,
+  ApprovedInvestment,
+  PortfolioInvestmentSelectionCreate,
+  ModelPortfolioWithSelections,
+  PortfolioInvestmentSelection
 } from '../api/investments';
 import { apiClient } from '../api/client';
 import SimplePortfolioWizard from '../components/SimplePortfolioWizard';
@@ -18,6 +22,7 @@ interface RiskProfile {
   name: string;
   description: string;
   is_active: boolean;
+  asset_allocation?: Record<string, number>;
 }
 
 const ModelPortfolios: React.FC = () => {
@@ -29,6 +34,13 @@ const ModelPortfolios: React.FC = () => {
   const [selectedPortfolio, setSelectedPortfolio] = useState<ModelPortfolio | null>(null);
   const [showAllocationDetails, setShowAllocationDetails] = useState(false);
   const [allocationDetails, setAllocationDetails] = useState<PortfolioAllocationDetailsResponse | null>(null);
+  const [selectedAssetClass, setSelectedAssetClass] = useState<number | null>(null);
+  const [showInvestmentModal, setShowInvestmentModal] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [portfolioWithSelections, setPortfolioWithSelections] = useState<ModelPortfolioWithSelections | null>(null);
+  const [selectedInvestment, setSelectedInvestment] = useState<ApprovedInvestment | null>(null);
+  const [allocationInput, setAllocationInput] = useState('');
+  const [editingAllocations, setEditingAllocations] = useState<Record<number, string>>({});
   const [formData, setFormData] = useState<ModelPortfolioCreate>({
     name: '',
     code: '',
@@ -68,6 +80,19 @@ const ModelPortfolios: React.FC = () => {
     },
   });
 
+  // Fetch approved investments for modal
+  const { data: approvedInvestments } = useQuery({
+    queryKey: ['approvedInvestments', selectedAssetClass],
+    queryFn: async () => {
+      const response = await investmentApi.getApprovedInvestments({ 
+        is_active: true,
+        asset_class_id: selectedAssetClass || undefined
+      });
+      return response.data;
+    },
+    enabled: !!selectedAssetClass,
+  });
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: (data: ModelPortfolioCreate) => investmentApi.createModelPortfolio(data),
@@ -75,17 +100,8 @@ const ModelPortfolios: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['modelPortfolios'] });
       resetForm();
       
-      // Check if allocation has non-zero allocations
-      const hasAllocations = response.data.asset_allocation?.some(item => item.allocation > 0);
-      
-      if (hasAllocations) {
-        // Ask user if they want to add investments
-        if (window.confirm('Portfolio created successfully! Would you like to add specific investments now?')) {
-          navigate(`/model-portfolios/${response.data.id}/builder`);
-        }
-      } else {
-        alert('Portfolio created successfully');
-      }
+      // Navigate to investment builder
+      navigate(`/model-portfolios/${response.data.id}/builder`);
     },
     onError: (error: any) => {
       alert(error.response?.data?.detail || 'Failed to create portfolio');
@@ -118,6 +134,52 @@ const ModelPortfolios: React.FC = () => {
     },
   });
 
+  // Add investment selection mutation
+  const addSelectionMutation = useMutation({
+    mutationFn: (data: { portfolioId: number; selection: PortfolioInvestmentSelectionCreate }) => 
+      investmentApi.addPortfolioInvestmentSelection(data.portfolioId, data.selection),
+    onSuccess: async () => {
+      if (editingPortfolio) {
+        await handleEdit(editingPortfolio);
+      }
+      setShowInvestmentModal(false);
+      setSearchTerm('');
+      setSelectedInvestment(null);
+      setAllocationInput('');
+    },
+    onError: (error: any) => {
+      alert(error.response?.data?.detail || 'Failed to add investment');
+    },
+  });
+
+  // Update investment selection mutation
+  const updateSelectionMutation = useMutation({
+    mutationFn: ({ portfolioId, selectionId, data }: { portfolioId: number; selectionId: number; data: Partial<PortfolioInvestmentSelectionCreate> }) => 
+      investmentApi.updatePortfolioInvestmentSelection(portfolioId, selectionId, data),
+    onSuccess: async () => {
+      if (editingPortfolio) {
+        await handleEdit(editingPortfolio);
+      }
+    },
+    onError: (error: any) => {
+      alert(error.response?.data?.detail || 'Failed to update selection');
+    },
+  });
+
+  // Delete investment selection mutation
+  const deleteSelectionMutation = useMutation({
+    mutationFn: ({ portfolioId, selectionId }: { portfolioId: number; selectionId: number }) => 
+      investmentApi.deletePortfolioInvestmentSelection(portfolioId, selectionId),
+    onSuccess: async () => {
+      if (editingPortfolio) {
+        await handleEdit(editingPortfolio);
+      }
+    },
+    onError: (error: any) => {
+      alert(error.response?.data?.detail || 'Failed to delete selection');
+    },
+  });
+
   // Initialize allocations when asset classes are loaded
   useEffect(() => {
     if (assetClasses && formData.asset_allocation.length === 0 && !editingPortfolio) {
@@ -128,6 +190,8 @@ const ModelPortfolios: React.FC = () => {
       setFormData(prev => ({ ...prev, asset_allocation: initialAllocations }));
     }
   }, [assetClasses, formData.asset_allocation.length, editingPortfolio]);
+
+  // No need for automatic allocation in edit modal - wizard handles new portfolios
 
   const resetForm = () => {
     const initialAllocations = assetClasses?.map(ac => ({
@@ -148,9 +212,16 @@ const ModelPortfolios: React.FC = () => {
     });
     setEditingPortfolio(null);
     setIsModalOpen(false);
+    setPortfolioWithSelections(null);
+    setSelectedAssetClass(null);
+    setShowInvestmentModal(false);
+    setSearchTerm('');
+    setSelectedInvestment(null);
+    setAllocationInput('');
+    setEditingAllocations({});
   };
 
-  const handleEdit = (portfolio: ModelPortfolio) => {
+  const handleEdit = async (portfolio: ModelPortfolio) => {
     setEditingPortfolio(portfolio);
     setFormData({
       name: portfolio.name,
@@ -168,6 +239,26 @@ const ModelPortfolios: React.FC = () => {
       description: portfolio.description,
       investment_philosophy: portfolio.investment_philosophy,
     });
+    
+    // Fetch portfolio with selections
+    try {
+      const response = await investmentApi.getPortfolioWithSelections(portfolio.id);
+      setPortfolioWithSelections(response.data);
+      
+      // Initialize editing allocations with portfolio percentages
+      const allocations: Record<number, string> = {};
+      response.data.investment_selections?.forEach(sel => {
+        const assetClassAllocation = portfolio.asset_allocation.find(
+          a => a.asset_class_id === sel.asset_class_id
+        )?.allocation || 0;
+        const portfolioPercentage = (sel.allocation_percentage / 100) * assetClassAllocation;
+        allocations[sel.id!] = portfolioPercentage.toFixed(2);
+      });
+      setEditingAllocations(allocations);
+    } catch (error) {
+      console.error('Failed to fetch portfolio selections:', error);
+    }
+    
     setIsModalOpen(true);
   };
 
@@ -186,27 +277,140 @@ const ModelPortfolios: React.FC = () => {
     return formData.asset_allocation.reduce((sum, item) => sum + item.allocation, 0);
   };
 
+  // Helper functions for investment selections
+  const getAssetClassSelections = (assetClassId: number) => {
+    return portfolioWithSelections?.investment_selections?.filter(
+      sel => sel.asset_class_id === assetClassId
+    ) || [];
+  };
+
+  const getAssetClassTotalSelection = (assetClassId: number) => {
+    const selections = getAssetClassSelections(assetClassId);
+    const assetClassAllocation = formData.asset_allocation.find(
+      a => a.asset_class_id === assetClassId
+    )?.allocation || 0;
+    
+    // Convert asset class percentages to portfolio percentages
+    return selections.reduce((sum, sel) => {
+      const portfolioPercentage = (sel.allocation_percentage / 100) * assetClassAllocation;
+      return sum + portfolioPercentage;
+    }, 0);
+  };
+
+  const handleAddInvestment = () => {
+    if (!selectedInvestment || !selectedAssetClass || !allocationInput || !editingPortfolio) return;
+    
+    const percentage = parseFloat(allocationInput);
+    if (isNaN(percentage) || percentage <= 0) return;
+
+    // Get the asset class allocation to convert portfolio % to asset class %
+    const assetClassAllocation = formData.asset_allocation.find(
+      a => a.asset_class_id === selectedAssetClass
+    )?.allocation || 0;
+
+    // Convert portfolio percentage to asset class percentage
+    // e.g., if asset class is 40% and investment is 10% of portfolio, 
+    // then it's 25% of the asset class (10/40 * 100)
+    const assetClassPercentage = assetClassAllocation > 0 
+      ? (percentage / assetClassAllocation) * 100
+      : 0;
+
+    addSelectionMutation.mutate({
+      portfolioId: editingPortfolio.id,
+      selection: {
+        approved_investment_id: selectedInvestment.id,
+        asset_class_id: selectedAssetClass,
+        allocation_percentage: assetClassPercentage,
+      }
+    });
+  };
+
+  const handleUpdateSelection = (selectionId: number, portfolioPercentage: number, assetClassId: number) => {
+    if (!editingPortfolio) return;
+    
+    // Get the asset class allocation to convert portfolio % to asset class %
+    const assetClassAllocation = formData.asset_allocation.find(
+      a => a.asset_class_id === assetClassId
+    )?.allocation || 0;
+
+    // Convert portfolio percentage to asset class percentage
+    const assetClassPercentage = assetClassAllocation > 0 
+      ? (portfolioPercentage / assetClassAllocation) * 100
+      : 0;
+    
+    updateSelectionMutation.mutate({
+      portfolioId: editingPortfolio.id,
+      selectionId,
+      data: { allocation_percentage: assetClassPercentage },
+    });
+  };
+
+  const handleDeleteSelection = (selectionId: number) => {
+    if (!editingPortfolio) return;
+    if (window.confirm('Are you sure you want to remove this investment?')) {
+      deleteSelectionMutation.mutate({
+        portfolioId: editingPortfolio.id,
+        selectionId,
+      });
+    }
+  };
+
+  const handleDistributeEqually = async (assetClassId: number) => {
+    if (!editingPortfolio) return;
+    
+    const selections = getAssetClassSelections(assetClassId);
+    if (selections.length < 2) return;
+    
+    const assetClassAllocation = formData.asset_allocation.find(
+      a => a.asset_class_id === assetClassId
+    )?.allocation || 0;
+    
+    // Calculate equal portfolio percentage for each investment
+    const equalPortfolioPercentage = assetClassAllocation / selections.length;
+    
+    // Update all selections with equal percentages
+    for (const selection of selections) {
+      // Update local state immediately for UI feedback
+      setEditingAllocations(prev => ({
+        ...prev,
+        [selection.id!]: equalPortfolioPercentage.toFixed(2)
+      }));
+      
+      // Convert to asset class percentage for API
+      const assetClassPercentage = (equalPortfolioPercentage / assetClassAllocation) * 100;
+      
+      // Update via API
+      await updateSelectionMutation.mutateAsync({
+        portfolioId: editingPortfolio.id,
+        selectionId: selection.id!,
+        data: { allocation_percentage: assetClassPercentage },
+      });
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Validate total allocation
-    const total = getTotalAllocation();
-    if (Math.abs(total - 100) > 0.01) {
-      alert(`Asset allocations must sum to 100% (currently ${total.toFixed(2)}%)`);
-      return;
-    }
+    if (!editingPortfolio) return;
 
-    // Filter out zero allocations
-    const filteredData = {
-      ...formData,
-      asset_allocation: formData.asset_allocation.filter(item => item.allocation > 0),
+    // For editing, only update metadata, not allocations
+    const updateData = {
+      name: formData.name,
+      code: formData.code,
+      risk_profile_id: formData.risk_profile_id,
+      portfolio_type: formData.portfolio_type,
+      rebalance_frequency: formData.rebalance_frequency,
+      rebalance_threshold: formData.rebalance_threshold,
+      expected_return: formData.expected_return,
+      expected_volatility: formData.expected_volatility,
+      minimum_investment: formData.minimum_investment,
+      is_active: formData.is_active,
+      is_default: formData.is_default,
+      description: formData.description,
+      investment_philosophy: formData.investment_philosophy,
     };
 
-    if (editingPortfolio) {
-      updateMutation.mutate({ id: editingPortfolio.id, data: filteredData });
-    } else {
-      createMutation.mutate(filteredData);
-    }
+    updateMutation.mutate({ id: editingPortfolio.id, data: updateData });
   };
 
   const handleDelete = (id: number) => {
@@ -406,13 +610,13 @@ const ModelPortfolios: React.FC = () => {
             ))}
           </div>
 
-        {/* Modal */}
-        {isModalOpen && (
+        {/* Modal - Only for editing existing portfolios */}
+        {isModalOpen && editingPortfolio && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
               <div className="sticky top-0 bg-gradient-to-r from-blue-600 to-purple-600 p-6 rounded-t-2xl">
                 <h3 className="text-2xl font-bold text-white">
-                  {editingPortfolio ? 'Edit Portfolio' : 'Add Portfolio'}
+                  Edit Portfolio
                 </h3>
                 <p className="text-blue-100 mt-1">
                   Create strategic asset allocation models for client portfolios
@@ -482,63 +686,167 @@ const ModelPortfolios: React.FC = () => {
                 </select>
               </div>
 
-                  {/* Asset Allocation */}
+                  {/* Investment Management */}
                   <div className="border-t pt-6">
-                    <div className="flex items-center justify-between mb-4">
-                      <h4 className="text-lg font-semibold text-gray-800 flex items-center">
-                        <PieChart className="mr-3 text-blue-600" size={20} />
-                        Asset Allocation
-                      </h4>
-                      <div className={`text-lg font-bold px-4 py-2 rounded-lg ${
-                        Math.abs(getTotalAllocation() - 100) < 0.01 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-red-100 text-red-800'
-                      }`}>
-                        Total: {getTotalAllocation().toFixed(2)}%
-                      </div>
-                    </div>
+                    <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                      <PieChart className="mr-3 text-blue-600" size={20} />
+                      Investment Selections
+                    </h4>
                 
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {assetClasses?.map((assetClass) => {
-                    const allocation = formData.asset_allocation.find(
-                      item => item.asset_class_id === assetClass.id
-                    )?.allocation || 0;
-                    
-                    return (
-                      <div key={assetClass.id} className="flex items-center space-x-3">
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-sm text-gray-700">
-                              {assetClass.name} ({assetClass.code})
-                            </label>
-                            <span className="text-sm text-gray-500">
-                              {allocation.toFixed(1)}%
-                            </span>
+                    <div className="space-y-4">
+                      {formData.asset_allocation.filter(item => item.allocation > 0).map((allocation) => {
+                        const assetClass = assetClasses?.find(ac => ac.id === allocation.asset_class_id);
+                        if (!assetClass) return null;
+                        
+                        const selections = getAssetClassSelections(allocation.asset_class_id);
+                        const totalSelected = getAssetClassTotalSelection(allocation.asset_class_id);
+                        const isComplete = Math.abs(totalSelected - allocation.allocation) < 0.01;
+                        const isOverAllocated = totalSelected > allocation.allocation;
+                        
+                        return (
+                          <div key={allocation.asset_class_id} className="bg-gray-50 rounded-lg p-4">
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="flex items-center space-x-2">
+                                {assetClass.color_code && (
+                                  <div 
+                                    className="w-4 h-4 rounded-full"
+                                    style={{ backgroundColor: assetClass.color_code }}
+                                  />
+                                )}
+                                <h5 className="font-medium text-gray-900">{assetClass.name}</h5>
+                                <span className="text-sm text-gray-500">
+                                  Target: {allocation.allocation.toFixed(1)}%
+                                </span>
+                              </div>
+                              <div className="flex items-center space-x-3">
+                                <span className={`text-sm font-medium ${
+                                  isComplete ? 'text-green-600' : 
+                                  isOverAllocated ? 'text-red-600' : 'text-orange-600'
+                                }`}>
+                                  {totalSelected.toFixed(1)}% / {allocation.allocation.toFixed(1)}%
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedAssetClass(allocation.asset_class_id);
+                                    setShowInvestmentModal(true);
+                                  }}
+                                  disabled={isComplete || isOverAllocated}
+                                  className={`px-3 py-1 rounded-md transition-colors text-sm ${
+                                    isComplete || isOverAllocated
+                                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                                  }`}
+                                >
+                                  <Plus size={14} className="inline mr-1" />
+                                  Add Investment
+                                </button>
+                                {selections.length >= 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDistributeEqually(allocation.asset_class_id)}
+                                    className="px-3 py-1 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors text-sm"
+                                    title="Distribute equally among all investments"
+                                  >
+                                    <Shuffle size={14} className="inline mr-1" />
+                                    Distribute Equally
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            
+                            {selections.length > 0 ? (
+                              <div className="space-y-2">
+                                {selections.map((selection) => (
+                                  <div key={selection.id} className="bg-white rounded p-3 flex items-center justify-between">
+                                    <div className="flex-1">
+                                      <div className="font-medium text-sm">{selection.approved_investment?.product_name}</div>
+                                      <div className="text-xs text-gray-500">
+                                        {selection.approved_investment?.provider}
+                                        {selection.approved_investment?.product_code && 
+                                          ` • ${selection.approved_investment.product_code}`}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                      <input
+                                        type="number"
+                                        value={editingAllocations[selection.id!] || '0'}
+                                        onChange={(e) => {
+                                          setEditingAllocations(prev => ({
+                                            ...prev,
+                                            [selection.id!]: e.target.value
+                                          }));
+                                        }}
+                                        onBlur={(e) => {
+                                          const value = parseFloat(e.target.value) || 0;
+                                          handleUpdateSelection(selection.id!, value, allocation.asset_class_id);
+                                        }}
+                                        className="w-20 px-2 py-1 text-sm border border-gray-300 rounded text-right"
+                                        min="0"
+                                        max={allocation.allocation}
+                                        step="0.1"
+                                      />
+                                      <span className="text-sm text-gray-500">%</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSelection(selection.id!)}
+                                        className="p-1 text-red-600 hover:text-red-800 hover:bg-red-50 rounded"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-center py-4 text-gray-500 text-sm">
+                                No investments selected for this asset class
+                              </div>
+                            )}
+                            
+                            {/* Status Message */}
+                            {selections.length > 0 && (
+                              <div className={`mt-3 p-2 rounded-lg flex items-start text-xs ${
+                                isComplete ? 'bg-green-50 text-green-800' : 
+                                isOverAllocated ? 'bg-red-50 text-red-800' : 
+                                'bg-yellow-50 text-yellow-800'
+                              }`}>
+                                {isComplete ? (
+                                  <>
+                                    <CheckCircle size={14} className="mr-1 mt-0.5 flex-shrink-0" />
+                                    <span>Asset class allocation is complete ({allocation.allocation.toFixed(1)}% of portfolio)</span>
+                                  </>
+                                ) : isOverAllocated ? (
+                                  <>
+                                    <AlertTriangle size={14} className="mr-1 mt-0.5 flex-shrink-0" />
+                                    <span>
+                                      Over-allocated by {(totalSelected - allocation.allocation).toFixed(1)}% of portfolio. 
+                                      Please reduce allocations to total {allocation.allocation.toFixed(1)}%.
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertTriangle size={14} className="mr-1 mt-0.5 flex-shrink-0" />
+                                    <span>
+                                      {(allocation.allocation - totalSelected).toFixed(1)}% of portfolio remaining to allocate
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            )}
                           </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="0.5"
-                            value={allocation}
-                            onChange={(e) => handleAllocationChange(assetClass.id, parseFloat(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
-                          />
+                        );
+                      })}
+                      
+                      {formData.asset_allocation.filter(item => item.allocation > 0).length === 0 && (
+                        <div className="text-center py-8 text-gray-500">
+                          <Info size={48} className="mx-auto mb-3 opacity-50" />
+                          <p>This portfolio has no asset allocations defined.</p>
+                          <p className="text-sm mt-1">Navigate to the portfolio builder to manage allocations.</p>
                         </div>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.5"
-                          value={allocation}
-                          onChange={(e) => handleAllocationChange(assetClass.id, parseFloat(e.target.value) || 0)}
-                          className="w-20 px-2 py-1 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      )}
+                    </div>
+                  </div>
 
                   {/* Rebalancing */}
                   <div className="border-t pt-6">
@@ -682,7 +990,7 @@ const ModelPortfolios: React.FC = () => {
                       disabled={createMutation.isPending || updateMutation.isPending}
                       className="px-8 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl hover:from-blue-700 hover:to-purple-700 disabled:opacity-50 transition-all duration-200 font-medium shadow-lg"
                     >
-                      {createMutation.isPending || updateMutation.isPending ? 'Saving...' : 'Save Portfolio'}
+                      {createMutation.isPending || updateMutation.isPending ? 'Saving...' : 'Save Changes'}
                     </button>
                   </div>
                 </form>
@@ -791,6 +1099,180 @@ const ModelPortfolios: React.FC = () => {
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* Investment Selection Modal */}
+        {showInvestmentModal && selectedAssetClass && editingPortfolio && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+              <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-6">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-xl font-bold text-white">Add Investment</h3>
+                  <button
+                    onClick={() => {
+                      setShowInvestmentModal(false);
+                      setSearchTerm('');
+                      setSelectedInvestment(null);
+                      setAllocationInput('');
+                    }}
+                    className="text-white hover:bg-white/20 p-2 rounded-lg transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-6">
+                {!selectedInvestment ? (
+                  <>
+                    {/* Search */}
+                    <div className="mb-6">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
+                        <input
+                          type="text"
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          placeholder="Search investments by name, provider, or code..."
+                          className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Investment List */}
+                    <div className="max-h-96 overflow-y-auto space-y-2">
+                      {approvedInvestments?.filter(inv => 
+                        inv.product_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                        inv.provider.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                        inv.product_code?.toLowerCase().includes(searchTerm.toLowerCase())
+                      ).map((investment) => {
+                        const isAlreadySelected = portfolioWithSelections?.investment_selections?.some(
+                          sel => sel.approved_investment_id === investment.id
+                        );
+
+                        return (
+                          <div
+                            key={investment.id}
+                            className={`border rounded-lg p-4 ${
+                              isAlreadySelected ? 'bg-gray-100 opacity-60' : 'hover:bg-gray-50 cursor-pointer'
+                            }`}
+                            onClick={() => !isAlreadySelected && setSelectedInvestment(investment)}
+                          >
+                            <div className="flex justify-between items-center">
+                              <div className="flex-1">
+                                <h4 className="font-medium text-gray-900">{investment.product_name}</h4>
+                                <p className="text-sm text-gray-600 mt-1">
+                                  {investment.provider}
+                                  {investment.product_code && ` • ${investment.product_code}`}
+                                  {investment.management_fee && ` • Fee: ${investment.management_fee}%`}
+                                </p>
+                              </div>
+                              {isAlreadySelected && (
+                                <span className="text-sm text-gray-500">Already selected</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  /* Allocation Input */
+                  <div className="space-y-6">
+                    <div className="bg-gray-50 rounded-lg p-4">
+                      <h4 className="font-medium text-gray-900 mb-2">{selectedInvestment.product_name}</h4>
+                      <p className="text-sm text-gray-600">
+                        {selectedInvestment.provider}
+                        {selectedInvestment.product_code && ` • ${selectedInvestment.product_code}`}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Portfolio Allocation (%)
+                      </label>
+                      <div className="flex items-center space-x-4">
+                        <input
+                          type="number"
+                          value={allocationInput}
+                          onChange={(e) => setAllocationInput(e.target.value)}
+                          placeholder="0.0"
+                          className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          autoFocus
+                        />
+                        <span className="text-gray-500">%</span>
+                      </div>
+                      
+                      {(() => {
+                        const currentTotal = getAssetClassTotalSelection(selectedAssetClass);
+                        const assetClassAllocation = formData.asset_allocation.find(
+                          a => a.asset_class_id === selectedAssetClass
+                        )?.allocation || 0;
+                        const remaining = assetClassAllocation - currentTotal;
+                        const inputValue = parseFloat(allocationInput) || 0;
+                        
+                        return (
+                          <>
+                            <p className="text-sm text-gray-600 mt-2">
+                              Maximum available: {remaining.toFixed(1)}% of portfolio
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">
+                              (Asset class target: {assetClassAllocation.toFixed(1)}%)
+                            </p>
+                            {inputValue > remaining && (
+                              <p className="text-sm text-red-600 mt-1">
+                                Allocation exceeds available amount
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="flex justify-end space-x-3">
+                      <button
+                        onClick={() => {
+                          setSelectedInvestment(null);
+                          setAllocationInput('');
+                        }}
+                        className="px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+                      >
+                        Back
+                      </button>
+                      <button
+                        onClick={handleAddInvestment}
+                        disabled={!allocationInput || parseFloat(allocationInput) <= 0 || (() => {
+                          const currentTotal = getAssetClassTotalSelection(selectedAssetClass);
+                          const assetClassAllocation = formData.asset_allocation.find(
+                            a => a.asset_class_id === selectedAssetClass
+                          )?.allocation || 0;
+                          const remaining = assetClassAllocation - currentTotal;
+                          return parseFloat(allocationInput) > remaining;
+                        })()}
+                        className={`px-6 py-2 rounded-lg transition-colors ${
+                          !allocationInput || parseFloat(allocationInput) <= 0 || (() => {
+                            const currentTotal = getAssetClassTotalSelection(selectedAssetClass);
+                            const assetClassAllocation = formData.asset_allocation.find(
+                              a => a.asset_class_id === selectedAssetClass
+                            )?.allocation || 0;
+                            const remaining = assetClassAllocation - currentTotal;
+                            return parseFloat(allocationInput) > remaining;
+                          })()
+                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            : 'bg-blue-600 text-white hover:bg-blue-700'
+                        }`}
+                      >
+                        Add Investment
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

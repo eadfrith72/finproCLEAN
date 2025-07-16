@@ -123,6 +123,9 @@ class Firm(BaseModel):
     # Document management relationships
     document_templates = relationship("DocumentTemplate", back_populates="firm", cascade="all, delete-orphan")
     
+    # Expense management relationships
+    expense_groups = relationship("ExpenseGroup", back_populates="firm", cascade="all, delete-orphan")
+    
     def __str__(self):
         return self.name
     

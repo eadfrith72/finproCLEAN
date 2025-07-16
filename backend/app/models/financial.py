@@ -72,10 +72,44 @@ class IncomeStream(BaseModel):
     family_member = relationship("FamilyMember", back_populates="income_streams")
 
 
+class ExpenseGroup(BaseModel):
+    __tablename__ = "expense_groups"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=True, index=True)
+    
+    name = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
+    display_order = Column(Integer, default=0)
+    icon = Column(String(10), nullable=True)  # emoji or icon name
+    is_active = Column(Boolean, default=True)
+    
+    firm = relationship("Firm", back_populates="expense_groups")
+    expense_templates = relationship("ExpenseTemplate", back_populates="expense_group", cascade="all, delete-orphan")
+    expense_categories = relationship("ExpenseCategory", back_populates="expense_group")
+
+
+class ExpenseTemplate(BaseModel):
+    __tablename__ = "expense_templates"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=True, index=True)
+    expense_group_id = Column(Integer, ForeignKey("expense_groups.id"), nullable=False)
+    
+    name = Column(String(100), nullable=False)
+    description = Column(String(255), nullable=True)
+    suggested_frequency = Column(String(20), default="monthly")
+    suggested_amount = Column(Float, default=0.0)
+    display_order = Column(Integer, default=0)
+    is_active = Column(Boolean, default=True)
+    
+    firm = relationship("Firm")
+    expense_group = relationship("ExpenseGroup", back_populates="expense_templates")
+
+
 class ExpenseCategory(BaseModel):
     __tablename__ = "expense_categories"
     
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    expense_group_id = Column(Integer, ForeignKey("expense_groups.id"), nullable=True)
     
     description = Column(String(255), nullable=False)
     expense_type = Column(Enum(ExpenseTypeEnum), nullable=False)
@@ -91,7 +125,12 @@ class ExpenseCategory(BaseModel):
     inflation_adjusted = Column(String(10), default="yes")
     notes = Column(String(500))
     
+    # Track if this was created from a template
+    template_id = Column(Integer, ForeignKey("expense_templates.id"), nullable=True)
+    
     client = relationship("Client", back_populates="expense_categories")
+    expense_group = relationship("ExpenseGroup", back_populates="expense_categories")
+    template = relationship("ExpenseTemplate")
 
 
 class LumpSum(BaseModel):

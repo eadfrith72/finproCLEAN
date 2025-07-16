@@ -17,6 +17,8 @@ from .client import Client, FamilyMember
 from .financial import (
     IncomeStream, 
     ExpenseCategory, 
+    ExpenseGroup,
+    ExpenseTemplate,
     LumpSum, 
     RetirementProjection,
     Address,
@@ -62,6 +64,12 @@ from .investments import (
     ModelPortfolio,
     PortfolioInvestmentSelection,
     InvestmentRestriction,
+    ClientPortfolio,
+    ClientInvestmentHolding,
+    InvestmentPlanningSession,
+    ClientPortfolioRecommendation,
+    PortfolioTypeEnum,
+    PortfolioStatusEnum,
     AssetTypeEnum
 )
 from .education import (
@@ -118,6 +126,8 @@ __all__ = [
     # Financial models
     "IncomeStream",
     "ExpenseCategory",
+    "ExpenseGroup",
+    "ExpenseTemplate",
     "LumpSum",
     "RetirementProjection",
     "Address",
@@ -149,6 +159,10 @@ __all__ = [
     "ModelPortfolio",
     "PortfolioInvestmentSelection",
     "InvestmentRestriction",
+    "ClientPortfolio",
+    "ClientInvestmentHolding",
+    "InvestmentPlanningSession",
+    "ClientPortfolioRecommendation",
     # Education models
     "EducationCost",
     "EducationPlan",
@@ -174,6 +188,8 @@ __all__ = [
     "RiskFactorEnum",
     "FeeTypeEnum",
     "AssetTypeEnum",
+    "PortfolioTypeEnum",
+    "PortfolioStatusEnum",
     "InsuranceTypeEnum",
     "PropertyTypeEnum",
     "PropertyOwnerEnum",

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ToastProvider } from './contexts/ToastContext';
 import ClientList from './pages/ClientList';
 import ClientListStyled from './pages/ClientListStyled';
 import ClientDetail from './pages/ClientDetail';
@@ -20,6 +21,8 @@ import ProtectedRoute from './components/ProtectedRoute';
 import StaffManagement from './components/StaffManagement';
 import FirmSettings from './components/FirmSettings';
 import RiskAssessmentWizard from './components/RiskAssessmentWizard';
+import EnhancedRiskAssessment from './components/EnhancedRiskAssessment';
+import CreateEnhancedQuestionnaire from './components/CreateEnhancedQuestionnaire';
 import RiskProfileManagement from './pages/RiskProfileManagement';
 import KiwiSaverPlanner from './components/KiwiSaverPlanner';
 import TaxManagement from './components/TaxManagement';
@@ -33,6 +36,7 @@ import ModelPortfolios from './pages/ModelPortfolios';
 import ModelPortfolioBuilder from './pages/ModelPortfolioBuilder';
 import PortfolioDebug from './components/PortfolioDebug';
 import InvestmentImport from './components/InvestmentImport';
+import InvestmentPlanner from './pages/InvestmentPlanner';
 import TestPage from './pages/TestPage';
 
 const queryClient = new QueryClient();
@@ -137,6 +141,14 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
       
+      <Route path="/clients/:clientId/investment-planner" element={
+        <ProtectedRoute>
+          <Layout>
+            <InvestmentPlanner />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
       <Route path="/staff" element={
         <ProtectedRoute requiredPermission="can_manage_staff">
           <Layout>
@@ -156,7 +168,7 @@ function AppRoutes() {
       <Route path="/clients/:clientId/risk-assessment" element={
         <ProtectedRoute>
           <Layout>
-            <RiskAssessmentWizard />
+            <EnhancedRiskAssessment />
           </Layout>
         </ProtectedRoute>
       } />
@@ -165,6 +177,14 @@ function AppRoutes() {
         <ProtectedRoute requiredPermission="can_edit_firm_settings">
           <Layout>
             <RiskProfileManagement />
+          </Layout>
+        </ProtectedRoute>
+      } />
+      
+      <Route path="/create-questionnaire" element={
+        <ProtectedRoute requiredPermission="can_edit_firm_settings">
+          <Layout>
+            <CreateEnhancedQuestionnaire />
           </Layout>
         </ProtectedRoute>
       } />
@@ -263,7 +283,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <Router>
         <AuthProvider>
-          <AppRoutes />
+          <ToastProvider>
+            <AppRoutes />
+          </ToastProvider>
         </AuthProvider>
       </Router>
       <ReactQueryDevtools initialIsOpen={false} />

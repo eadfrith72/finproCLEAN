@@ -251,3 +251,160 @@ class InvestmentRestriction(BaseModel):
     client = relationship("Client")
     asset_class = relationship("AssetClass")
     product = relationship("ApprovedInvestment")
+
+
+class PortfolioTypeEnum(enum.Enum):
+    """Types of client portfolios"""
+    CURRENT = "CURRENT"  # Client's existing portfolio
+    ADVISED = "ADVISED"  # Recommended portfolio
+
+
+class PortfolioStatusEnum(enum.Enum):
+    """Status of client portfolios"""
+    DRAFT = "DRAFT"
+    PROPOSED = "PROPOSED"
+    APPROVED = "APPROVED"
+    ACTIVE = "ACTIVE"
+    CLOSED = "CLOSED"
+
+
+class ClientPortfolio(BaseModel):
+    """
+    Individual client portfolio instances (current holdings or advised recommendations)
+    """
+    __tablename__ = "client_portfolios"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    
+    # Portfolio identification
+    name = Column(String(200), nullable=False)  # e.g., "Current Portfolio", "Conservative Growth Recommendation"
+    portfolio_type = Column(SQLEnum(PortfolioTypeEnum), nullable=False)
+    
+    # Model portfolio reference (for advised portfolios)
+    model_portfolio_id = Column(Integer, ForeignKey("model_portfolios.id"))
+    
+    # Portfolio values and timing
+    total_value = Column(Float, default=0)
+    available_cash = Column(Float, default=0)
+    cash_in = Column(Float, default=0)  # Additional cash coming in
+    cash_out = Column(Float, default=0)  # Cash being withdrawn
+    fees = Column(Float, default=0)  # Transaction fees
+    
+    # Portfolio status and dates
+    status = Column(SQLEnum(PortfolioStatusEnum), default=PortfolioStatusEnum.DRAFT)
+    portfolio_date = Column(DateTime)  # Date portfolio is effective
+    
+    # Investment parameters
+    investment_timeframe = Column(Integer)  # Investment horizon in years
+    target_amount = Column(Float)  # Target portfolio value
+    
+    # Notes and descriptions
+    description = Column(Text)
+    adviser_notes = Column(Text)
+    
+    # Relationships
+    firm = relationship("Firm")
+    client = relationship("Client")
+    model_portfolio = relationship("ModelPortfolio")
+    investment_holdings = relationship("ClientInvestmentHolding", back_populates="client_portfolio", cascade="all, delete-orphan")
+
+
+class ClientInvestmentHolding(BaseModel):
+    """
+    Track client's actual investment holdings within a portfolio
+    """
+    __tablename__ = "client_investment_holdings"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False)
+    client_portfolio_id = Column(Integer, ForeignKey("client_portfolios.id"), nullable=False)
+    approved_investment_id = Column(Integer, ForeignKey("approved_investments.id"), nullable=False)
+    
+    # Investment details
+    units_held = Column(Float)
+    current_value = Column(Float, nullable=False)
+    target_value = Column(Float)  # For advised portfolios
+    
+    # Purchase information
+    purchase_price = Column(Float)
+    purchase_date = Column(DateTime)
+    
+    # Planning flags
+    hold_outside_advised = Column(Boolean, default=False)  # Exclude from advised portfolio calculations
+    
+    # Notes
+    notes = Column(Text)
+    
+    # Relationships
+    firm = relationship("Firm")
+    client_portfolio = relationship("ClientPortfolio", back_populates="investment_holdings")
+    approved_investment = relationship("ApprovedInvestment")
+
+
+class InvestmentPlanningSession(BaseModel):
+    """
+    Track investment planning sessions for clients
+    """
+    __tablename__ = "investment_planning_sessions"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    adviser_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    # Portfolio references
+    current_portfolio_id = Column(Integer, ForeignKey("client_portfolios.id"))
+    advised_portfolio_id = Column(Integer, ForeignKey("client_portfolios.id"))
+    
+    # Session information
+    session_date = Column(DateTime, nullable=False)
+    session_name = Column(String(200))
+    
+    # Cash flow summary
+    total_current_value = Column(Float, default=0)
+    total_advised_value = Column(Float, default=0)
+    total_cash_available = Column(Float, default=0)
+    
+    # Session status
+    status = Column(SQLEnum(PortfolioStatusEnum), default=PortfolioStatusEnum.DRAFT)
+    
+    # Notes
+    session_notes = Column(Text)
+    recommendation_rationale = Column(Text)
+    
+    # Relationships
+    firm = relationship("Firm")
+    client = relationship("Client")
+    adviser = relationship("User")
+    current_portfolio = relationship("ClientPortfolio", foreign_keys=[current_portfolio_id])
+    advised_portfolio = relationship("ClientPortfolio", foreign_keys=[advised_portfolio_id])
+
+
+class ClientPortfolioRecommendation(BaseModel):
+    """
+    Track portfolio recommendations made to clients
+    """
+    __tablename__ = "client_portfolio_recommendations"
+    
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    model_portfolio_id = Column(Integer, ForeignKey("model_portfolios.id"), nullable=False)
+    recommended_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    planning_session_id = Column(Integer, ForeignKey("investment_planning_sessions.id"))
+    
+    # Recommendation details
+    recommendation_date = Column(DateTime, nullable=False)
+    rationale = Column(Text)
+    expected_return = Column(Float)
+    risk_assessment = Column(Text)
+    
+    # Client response
+    status = Column(SQLEnum(PortfolioStatusEnum), default=PortfolioStatusEnum.PROPOSED)
+    client_response_date = Column(DateTime)
+    client_feedback = Column(Text)
+    
+    # Relationships
+    firm = relationship("Firm")
+    client = relationship("Client")
+    model_portfolio = relationship("ModelPortfolio")
+    recommended_by = relationship("User")
+    planning_session = relationship("InvestmentPlanningSession")

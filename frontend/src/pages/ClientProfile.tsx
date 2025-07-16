@@ -5,10 +5,11 @@ import { clientApi, apiClient } from '../api/client';
 import FamilyMembers from '../components/FamilyMembers';
 import KiwiSaverPlanner from '../components/KiwiSaverPlanner';
 import IncomeStreams from '../components/IncomeStreams';
-import ExpenseCategories from '../components/ExpenseCategories';
+import ExpenseManagement from '../components/ExpenseManagement';
 import LumpSums from '../components/LumpSums';
 import RecurringExpenses from '../components/RecurringExpenses';
 import KiwiSaverAccounts from '../components/KiwiSaverAccounts';
+import RiskAssessmentHistory from '../components/RiskAssessmentHistory';
 
 interface TabProps {
   activeTab: string;
@@ -19,6 +20,7 @@ const TabNavigation = ({ activeTab, setActiveTab }: TabProps) => {
   const tabs = [
     { id: 'personal', label: 'Overview', icon: '📋', description: 'Client details' },
     { id: 'family', label: 'Family', icon: '👥', description: 'Members & dependents' },
+    { id: 'risk', label: 'Risk', icon: '⚖️', description: 'Risk assessments' },
     { id: 'income', label: 'Income', icon: '📈', description: 'Revenue streams' },
     { id: 'expenses', label: 'Expenses', icon: '📊', description: 'Spending & costs' },
     { id: 'lumpsum', label: 'Lump Sums', icon: '💰', description: 'One-off payments' },
@@ -548,6 +550,12 @@ export default function ClientProfile() {
     enabled: !!clientId
   });
 
+  const { data: familyMembers = [] } = useQuery({
+    queryKey: ['familyMembers', clientId],
+    queryFn: () => clientApi.getFamilyMembers(clientId).then(res => res.data),
+    enabled: !!clientId,
+  });
+
   if (isLoading) {
     return (
       <div style={{ 
@@ -671,8 +679,9 @@ export default function ClientProfile() {
       <div>
         {activeTab === 'personal' && <PersonalDetailsTab client={client} />}
         {activeTab === 'family' && <FamilyMembers clientId={clientId} />}
+        {activeTab === 'risk' && <RiskAssessmentHistory clientId={clientId} familyMembers={familyMembers} />}
         {activeTab === 'income' && <IncomeStreams clientId={clientId} />}
-        {activeTab === 'expenses' && <ExpenseCategories clientId={clientId} />}
+        {activeTab === 'expenses' && <ExpenseManagement clientId={clientId} />}
         {activeTab === 'lumpsum' && <LumpSums clientId={clientId} />}
         {activeTab === 'recurring' && <RecurringExpenses clientId={clientId} />}
         {activeTab === 'kiwisaver' && <KiwiSaverAccounts clientId={clientId} />}
@@ -697,16 +706,28 @@ export default function ClientProfile() {
               <p style={{ color: '#6b7280', marginBottom: '20px' }}>
                 Access the full retirement planner to create projections and scenarios
               </p>
-              <Link
-                to={`/clients/${clientId}/retirement`}
-                className="btn btn-primary"
-                style={{ 
-                  backgroundColor: '#059669',
-                  textDecoration: 'none'
-                }}
-              >
-                Open Retirement Planner
-              </Link>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <Link
+                  to={`/clients/${clientId}/retirement`}
+                  className="btn btn-primary"
+                  style={{ 
+                    backgroundColor: '#059669',
+                    textDecoration: 'none'
+                  }}
+                >
+                  Retirement Planner
+                </Link>
+                <Link
+                  to={`/clients/${clientId}/investment-planner`}
+                  className="btn btn-primary"
+                  style={{ 
+                    backgroundColor: '#7c3aed',
+                    textDecoration: 'none'
+                  }}
+                >
+                  Investment Planner
+                </Link>
+              </div>
             </div>
           </div>
         )}

@@ -567,14 +567,15 @@ class RetirementCalculator:
         """Convert amount to annual based on frequency"""
         
         frequency_multipliers = {
-            "weekly": 52,
-            "fortnightly": 26,
-            "monthly": 12,
-            "quarterly": 4,
-            "annually": 1
+            "WEEKLY": 52,
+            "FORTNIGHTLY": 26,
+            "MONTHLY": 12,
+            "QUARTERLY": 4,
+            "ANNUALLY": 1
         }
         
-        return amount * frequency_multipliers.get(frequency, 1)
+        frequency_key = frequency.value if hasattr(frequency, 'value') else frequency
+        return amount * frequency_multipliers.get(frequency_key, 1)
     
     def _calculate_year_end_lump_sum(self, client: Client, current_year: int, inflation_rate: float) -> float:
         """Calculate total lump sum impact for a specific year"""

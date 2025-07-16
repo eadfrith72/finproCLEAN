@@ -53,7 +53,16 @@ class RiskAssessmentEngine:
             if response.selected_option:
                 response_score = response.selected_option.score
             elif response.numerical_value is not None:
-                response_score = response.numerical_value
+                # Scale numerical values to 0-10 range
+                if question.min_value is not None and question.max_value is not None:
+                    # Map numerical value to 0-10 scale
+                    min_val = question.min_value
+                    max_val = question.max_value
+                    value = max(min_val, min(max_val, response.numerical_value))  # Clamp to range
+                    response_score = ((value - min_val) / (max_val - min_val)) * 10.0
+                else:
+                    # If no range specified, use raw value (assume already 0-10)
+                    response_score = response.numerical_value
             elif response.boolean_value is not None:
                 response_score = 10.0 if response.boolean_value else 0.0
             
@@ -90,13 +99,48 @@ class RiskAssessmentEngine:
         
         if mappings:
             mapping = mappings[0]
+            # Check capacity vs tolerance constraints if specified
+            if mapping.min_risk_capacity_score and scores['risk_capacity'] < mapping.min_risk_capacity_score:
+                # Capacity too low, fallback to conservative approach
+                return self._get_capacity_constrained_profile(scores['risk_capacity'])
             return mapping.risk_profile_name, mapping.risk_profile_enum or "balanced"
         
-        # Fall back to default mappings
-        return self._get_default_risk_profile(scores['total_score'])
+        # Fall back to modern capacity vs tolerance approach
+        return self._get_modern_risk_profile(scores)
+    
+    def _get_modern_risk_profile(self, scores: Dict[str, float]) -> Tuple[str, str]:
+        """Modern risk profile determination using capacity vs tolerance matrix"""
+        tolerance = scores.get('risk_tolerance', 0)
+        capacity = scores.get('risk_capacity', 0)
+        
+        # Capacity always constrains - you can't take more risk than you can afford
+        effective_risk_level = min(tolerance, capacity)
+        
+        # Use the effective risk level to determine profile
+        if effective_risk_level >= 8.0:
+            return "Aggressive Growth", RiskProfileEnum.AGGRESSIVE_GROWTH.value
+        elif effective_risk_level >= 6.5:
+            return "Growth", RiskProfileEnum.GROWTH.value
+        elif effective_risk_level >= 5.0:
+            return "Moderate Growth", RiskProfileEnum.MODERATE_GROWTH.value
+        elif effective_risk_level >= 3.5:
+            return "Balanced", RiskProfileEnum.BALANCED.value
+        elif effective_risk_level >= 2.0:
+            return "Moderate Conservative", RiskProfileEnum.MODERATE_CONSERVATIVE.value
+        else:
+            return "Conservative", RiskProfileEnum.CONSERVATIVE.value
+    
+    def _get_capacity_constrained_profile(self, capacity_score: float) -> Tuple[str, str]:
+        """Get conservative profile when capacity is the limiting factor"""
+        if capacity_score >= 5.0:
+            return "Balanced", RiskProfileEnum.BALANCED.value
+        elif capacity_score >= 3.0:
+            return "Moderate Conservative", RiskProfileEnum.MODERATE_CONSERVATIVE.value
+        else:
+            return "Conservative", RiskProfileEnum.CONSERVATIVE.value
     
     def _get_default_risk_profile(self, total_score: float) -> Tuple[str, str]:
-        """Get default risk profile based on total score"""
+        """Get default risk profile based on total score (legacy fallback)"""
         if total_score >= 85:
             return "Aggressive Growth", RiskProfileEnum.AGGRESSIVE_GROWTH.value
         elif total_score >= 70:

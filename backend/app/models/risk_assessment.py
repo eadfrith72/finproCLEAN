@@ -134,6 +134,7 @@ class ClientRiskAssessment(BaseModel):
     # Client and Firm
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
     firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False, index=True)
+    family_member_id = Column(Integer, ForeignKey("family_members.id"), nullable=True, index=True)
     
     # Assessment Details
     questionnaire_id = Column(Integer, ForeignKey("risk_questionnaires.id"), nullable=False)
@@ -167,6 +168,7 @@ class ClientRiskAssessment(BaseModel):
     
     # Relationships
     client = relationship("Client", back_populates="risk_assessments")
+    family_member = relationship("FamilyMember", back_populates="risk_assessments")
     firm = relationship("Firm")
     questionnaire = relationship("RiskQuestionnaire", back_populates="assessments")
     conducted_by = relationship("User", foreign_keys=[conducted_by_user_id])

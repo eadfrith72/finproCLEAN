@@ -10,6 +10,7 @@ import json
 
 from app.core.database import get_db
 from app.core.auth import get_current_user, get_current_firm_admin, AuthorizationError
+from app.scripts.create_enhanced_questionnaire import get_enhanced_questions
 from app.models import (
     User, Firm, Client, AuditLog,
     RiskQuestionnaire, RiskQuestion, RiskQuestionOption,
@@ -77,6 +78,7 @@ class AssessmentResponseRequest(BaseModel):
 class AssessmentRequest(BaseModel):
     """Request schema for risk assessments"""
     client_id: int
+    family_member_id: Optional[int] = None
     questionnaire_id: int
     responses: List[AssessmentResponseRequest] = []
 
@@ -172,6 +174,7 @@ class AssessmentResponse(BaseModel):
     """Response schema for risk assessments"""
     id: int
     client_id: int
+    family_member_id: Optional[int]
     questionnaire_id: int
     conducted_by_user_id: Optional[int]
     is_completed: bool
@@ -418,6 +421,7 @@ def create_assessment(
         # Create assessment
         assessment = ClientRiskAssessment(
             client_id=assessment_data.client_id,
+            family_member_id=assessment_data.family_member_id,
             firm_id=current_user.firm_id,
             questionnaire_id=assessment_data.questionnaire_id,
             conducted_by_user_id=current_user.id,
@@ -747,58 +751,13 @@ def create_default_questionnaire(
     db.add(questionnaire)
     db.flush()
     
-    # Add default questions
-    default_questions = [
-        {
-            "question_text": "How would you describe your investment experience?",
-            "question_type": QuestionTypeEnum.MULTIPLE_CHOICE,
-            "risk_factor": RiskFactorEnum.KNOWLEDGE,
-            "order_index": 1,
-            "weight": 1.0,
-            "options": [
-                {"option_text": "No experience", "score": 0},
-                {"option_text": "Limited experience", "score": 2},
-                {"option_text": "Some experience", "score": 5},
-                {"option_text": "Extensive experience", "score": 8}
-            ]
-        },
-        {
-            "question_text": "What is your investment time horizon?",
-            "question_type": QuestionTypeEnum.MULTIPLE_CHOICE,
-            "risk_factor": RiskFactorEnum.TIME_HORIZON,
-            "order_index": 2,
-            "weight": 1.5,
-            "options": [
-                {"option_text": "Less than 2 years", "score": 0},
-                {"option_text": "2-5 years", "score": 3},
-                {"option_text": "5-10 years", "score": 6},
-                {"option_text": "More than 10 years", "score": 10}
-            ]
-        },
-        {
-            "question_text": "On a scale of 1-10, how comfortable are you with investment risk?",
-            "question_type": QuestionTypeEnum.SCALE,
-            "risk_factor": RiskFactorEnum.RISK_TOLERANCE,
-            "order_index": 3,
-            "weight": 2.0,
-            "min_value": 1,
-            "max_value": 10
-        },
-        {
-            "question_text": "What percentage of your income can you afford to lose?",
-            "question_type": QuestionTypeEnum.MULTIPLE_CHOICE,
-            "risk_factor": RiskFactorEnum.RISK_CAPACITY,
-            "order_index": 4,
-            "weight": 1.5,
-            "options": [
-                {"option_text": "None - I cannot afford any losses", "score": 0},
-                {"option_text": "Up to 5%", "score": 2},
-                {"option_text": "5-10%", "score": 5},
-                {"option_text": "10-20%", "score": 8},
-                {"option_text": "More than 20%", "score": 10}
-            ]
-        }
-    ]
+    # Add enhanced questions that properly separate capacity vs tolerance
+    default_questions = get_enhanced_questions()
+    
+    # Convert question types and risk factors to enums
+    for question_data in default_questions:
+        question_data["question_type"] = QuestionTypeEnum[question_data["question_type"].upper()]
+        question_data["risk_factor"] = RiskFactorEnum[question_data["risk_factor"].upper()]
     
     for question_data in default_questions:
         question = RiskQuestion(
@@ -807,9 +766,11 @@ def create_default_questionnaire(
             question_type=question_data["question_type"],
             risk_factor=question_data["risk_factor"],
             order_index=question_data["order_index"],
+            section_name=question_data.get("section_name"),
             weight=question_data["weight"],
             min_value=question_data.get("min_value"),
             max_value=question_data.get("max_value"),
+            help_text=question_data.get("help_text"),
             is_required=True
         )
         
@@ -818,12 +779,12 @@ def create_default_questionnaire(
         
         # Add options if any
         if "options" in question_data:
-            for i, option_data in enumerate(question_data["options"]):
+            for option_data in question_data["options"]:
                 option = RiskQuestionOption(
                     question_id=question.id,
                     option_text=option_data["option_text"],
                     score=option_data["score"],
-                    order_index=i
+                    order_index=option_data.get("order_index", 0)
                 )
                 db.add(option)
     

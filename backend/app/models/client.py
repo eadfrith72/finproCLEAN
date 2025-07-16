@@ -133,6 +133,7 @@ class FamilyMember(BaseModel):
     addresses = relationship("Address", back_populates="family_member", cascade="all, delete-orphan")
     income_streams = relationship("IncomeStream", back_populates="family_member")
     kiwisaver_accounts = relationship("KiwiSaverAccount", back_populates="family_member", cascade="all, delete-orphan")
+    risk_assessments = relationship("ClientRiskAssessment", back_populates="family_member", cascade="all, delete-orphan")
     
     def get_age(self):
         """Calculate current age based on date of birth"""
