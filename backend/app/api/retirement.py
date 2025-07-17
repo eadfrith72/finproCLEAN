@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
+from datetime import datetime
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
 from app.middleware.auth import get_firm_filtered_query
 from app.models import Client, IncomeStream, ExpenseCategory, ExpenseGroup, ExpenseTemplate, LumpSum, RetirementProjection, User, RecurringExpense, ExpenseTypeEnum
+from app.models.financial import Mortgage
 from app.schemas import (
     IncomeStreamCreate, IncomeStreamUpdate, IncomeStreamResponse,
     ExpenseCategoryCreate, ExpenseCategoryUpdate, ExpenseCategoryResponse,
@@ -13,6 +15,7 @@ from app.schemas import (
     RetirementProjectionCreate, RetirementProjectionUpdate, RetirementProjectionResponse,
     RetirementSummary
 )
+from app.schemas.financial import MortgageCreate, MortgageUpdate, MortgageResponse
 from app.services.retirement_calculator import RetirementCalculator, RiskAdjustedProjections
 
 router = APIRouter()
@@ -34,21 +37,52 @@ def get_retirement_summary(client_id: int, db: Session = Depends(get_db)):
 
 # Income Streams
 @router.post("/{client_id}/income", response_model=IncomeStreamResponse)
-def create_income_stream(client_id: int, income: IncomeStreamCreate, db: Session = Depends(get_db)):
-    client = db.query(Client).filter(Client.id == client_id).first()
-    if client is None:
-        raise HTTPException(status_code=404, detail="Client not found")
-    
-    db_income = IncomeStream(client_id=client_id, **income.dict())
-    db.add(db_income)
-    db.commit()
-    db.refresh(db_income)
-    return db_income
+def create_income_stream(
+    client_id: int, 
+    income: IncomeStreamCreate, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    try:
+        # Get client with firm filtering
+        query = db.query(Client).filter(Client.id == client_id)
+        query = get_firm_filtered_query(query, Client, current_user)
+        client = query.first()
+        
+        if client is None:
+            raise HTTPException(status_code=404, detail="Client not found")
+        
+        db_income = IncomeStream(client_id=client_id, **income.dict())
+        db.add(db_income)
+        db.commit()
+        db.refresh(db_income)
+        return db_income
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create income stream: {str(e)}")
 
 
 @router.get("/{client_id}/income", response_model=List[IncomeStreamResponse])
-def get_income_streams(client_id: int, db: Session = Depends(get_db)):
-    return db.query(IncomeStream).filter(IncomeStream.client_id == client_id).all()
+def get_income_streams(
+    client_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    try:
+        # Get client with firm filtering
+        query = db.query(Client).filter(Client.id == client_id)
+        query = get_firm_filtered_query(query, Client, current_user)
+        client = query.first()
+        
+        if client is None:
+            raise HTTPException(status_code=404, detail="Client not found")
+        
+        # Get income streams with family member data
+        from sqlalchemy.orm import joinedload
+        income_streams = db.query(IncomeStream).options(joinedload(IncomeStream.family_member)).filter(IncomeStream.client_id == client_id).all()
+        return income_streams
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get income streams: {str(e)}")
 
 
 @router.put("/{client_id}/income/{income_id}", response_model=IncomeStreamResponse)
@@ -56,8 +90,17 @@ def update_income_stream(
     client_id: int, 
     income_id: int, 
     income_update: IncomeStreamUpdate, 
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
+    # Verify client belongs to user's firm
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if client is None:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
     income = db.query(IncomeStream).filter(
         IncomeStream.id == income_id, 
         IncomeStream.client_id == client_id
@@ -75,7 +118,20 @@ def update_income_stream(
 
 
 @router.delete("/{client_id}/income/{income_id}")
-def delete_income_stream(client_id: int, income_id: int, db: Session = Depends(get_db)):
+def delete_income_stream(
+    client_id: int, 
+    income_id: int, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    # Verify client belongs to user's firm
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if client is None:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
     income = db.query(IncomeStream).filter(
         IncomeStream.id == income_id, 
         IncomeStream.client_id == client_id
@@ -663,4 +719,270 @@ def get_surplus_deficit_summary(
             'is_surplus': advised_surplus >= 0
         },
         'improvement': advised_surplus - original_surplus
+    }
+
+
+# MORTGAGE ENDPOINTS
+
+@router.get("/{client_id}/mortgages", response_model=List[MortgageResponse])
+def get_mortgages(
+    client_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Get all mortgages for a client"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    mortgages = db.query(Mortgage).filter(
+        Mortgage.client_id == client_id,
+        Mortgage.is_active == True
+    ).all()
+    
+    # Calculate additional fields for each mortgage
+    for mortgage in mortgages:
+        # Current equity and LTV
+        if mortgage.current_value > 0:
+            mortgage.current_equity = mortgage.current_value - mortgage.current_balance
+            mortgage.current_ltv = (mortgage.current_balance / mortgage.current_value) * 100
+        
+        # Advised equity and LTV
+        if mortgage.advised_value and mortgage.advised_balance:
+            mortgage.advised_equity = mortgage.advised_value - mortgage.advised_balance
+            mortgage.advised_ltv = (mortgage.advised_balance / mortgage.advised_value) * 100
+    
+    return mortgages
+
+
+@router.post("/{client_id}/mortgages", response_model=MortgageResponse)
+def create_mortgage(
+    client_id: int,
+    mortgage: MortgageCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Create a new mortgage for a client"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    # Create mortgage
+    db_mortgage = Mortgage(
+        client_id=client_id,
+        **mortgage.dict(),
+        is_active=True
+    )
+    db.add(db_mortgage)
+    db.commit()
+    db.refresh(db_mortgage)
+    
+    # Calculate additional fields
+    if db_mortgage.current_value > 0:
+        db_mortgage.current_equity = db_mortgage.current_value - db_mortgage.current_balance
+        db_mortgage.current_ltv = (db_mortgage.current_balance / db_mortgage.current_value) * 100
+    
+    return db_mortgage
+
+
+@router.get("/{client_id}/mortgages/{mortgage_id}", response_model=MortgageResponse)
+def get_mortgage(
+    client_id: int,
+    mortgage_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Get a specific mortgage"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    mortgage = db.query(Mortgage).filter(
+        Mortgage.id == mortgage_id,
+        Mortgage.client_id == client_id,
+        Mortgage.is_active == True
+    ).first()
+    
+    if not mortgage:
+        raise HTTPException(status_code=404, detail="Mortgage not found")
+    
+    # Calculate additional fields
+    if mortgage.current_value > 0:
+        mortgage.current_equity = mortgage.current_value - mortgage.current_balance
+        mortgage.current_ltv = (mortgage.current_balance / mortgage.current_value) * 100
+    
+    if mortgage.advised_value and mortgage.advised_balance:
+        mortgage.advised_equity = mortgage.advised_value - mortgage.advised_balance
+        mortgage.advised_ltv = (mortgage.advised_balance / mortgage.advised_value) * 100
+    
+    return mortgage
+
+
+@router.put("/{client_id}/mortgages/{mortgage_id}", response_model=MortgageResponse)
+def update_mortgage(
+    client_id: int,
+    mortgage_id: int,
+    mortgage_update: MortgageUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Update a mortgage"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    mortgage = db.query(Mortgage).filter(
+        Mortgage.id == mortgage_id,
+        Mortgage.client_id == client_id,
+        Mortgage.is_active == True
+    ).first()
+    
+    if not mortgage:
+        raise HTTPException(status_code=404, detail="Mortgage not found")
+    
+    # Update the mortgage
+    update_data = mortgage_update.dict(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(mortgage, field, value)
+    
+    db.commit()
+    db.refresh(mortgage)
+    
+    # Calculate additional fields
+    if mortgage.current_value > 0:
+        mortgage.current_equity = mortgage.current_value - mortgage.current_balance
+        mortgage.current_ltv = (mortgage.current_balance / mortgage.current_value) * 100
+    
+    if mortgage.advised_value and mortgage.advised_balance:
+        mortgage.advised_equity = mortgage.advised_value - mortgage.advised_balance
+        mortgage.advised_ltv = (mortgage.advised_balance / mortgage.advised_value) * 100
+    
+    return mortgage
+
+
+@router.delete("/{client_id}/mortgages/{mortgage_id}")
+def delete_mortgage(
+    client_id: int,
+    mortgage_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Delete (soft) a mortgage"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    mortgage = db.query(Mortgage).filter(
+        Mortgage.id == mortgage_id,
+        Mortgage.client_id == client_id,
+        Mortgage.is_active == True
+    ).first()
+    
+    if not mortgage:
+        raise HTTPException(status_code=404, detail="Mortgage not found")
+    
+    mortgage.is_active = False
+    db.commit()
+    
+    return {"message": "Mortgage deleted successfully"}
+
+
+@router.post("/{client_id}/mortgages/{mortgage_id}/calculate")
+def calculate_mortgage_scenarios(
+    client_id: int,
+    mortgage_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Calculate mortgage repayment scenarios"""
+    # Verify client access with firm filtering
+    query = db.query(Client).filter(Client.id == client_id)
+    query = get_firm_filtered_query(query, Client, current_user)
+    client = query.first()
+    
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    mortgage = db.query(Mortgage).filter(
+        Mortgage.id == mortgage_id,
+        Mortgage.client_id == client_id,
+        Mortgage.is_active == True
+    ).first()
+    
+    if not mortgage:
+        raise HTTPException(status_code=404, detail="Mortgage not found")
+    
+    from app.services.mortgage_calculator import MortgageCalculator
+    
+    calculator = MortgageCalculator()
+    
+    # Calculate current scenario
+    current_result = calculator.calculate_mortgage(
+        principal=mortgage.current_balance,
+        interest_rate=mortgage.current_interest_rate,
+        years=mortgage.current_years_remaining or mortgage.current_loan_term_years,
+        payment_frequency=mortgage.current_payment_frequency,
+        extra_payment=0,
+        offset_balance=mortgage.current_offset_balance
+    )
+    
+    # Calculate advised scenario if available
+    advised_result = None
+    if mortgage.advised_balance and mortgage.advised_interest_rate:
+        advised_result = calculator.calculate_mortgage(
+            principal=mortgage.advised_balance,
+            interest_rate=mortgage.advised_interest_rate,
+            years=mortgage.advised_years_remaining or mortgage.advised_loan_term_years or mortgage.current_loan_term_years,
+            payment_frequency=mortgage.advised_payment_frequency or mortgage.current_payment_frequency,
+            extra_payment=mortgage.advised_extra_payments or 0,
+            offset_balance=mortgage.advised_offset_balance or 0
+        )
+    
+    # Calculate comparison metrics
+    comparison = None
+    if current_result and advised_result:
+        comparison = {
+            "years_saved": current_result["years_to_payoff"] - advised_result["years_to_payoff"],
+            "interest_saved": current_result["total_interest"] - advised_result["total_interest"],
+            "total_saved": current_result["total_paid"] - advised_result["total_paid"]
+        }
+    
+    # Store calculation results
+    mortgage.calculation_metadata = {
+        "current_scenario": current_result,
+        "advised_scenario": advised_result,
+        "comparison": comparison,
+        "calculated_at": datetime.now().isoformat()
+    }
+    
+    if comparison:
+        mortgage.years_saved = comparison["years_saved"]
+        mortgage.interest_saved = comparison["interest_saved"]
+    
+    db.commit()
+    
+    return {
+        "current_scenario": current_result,
+        "advised_scenario": advised_result,
+        "comparison": comparison
     }

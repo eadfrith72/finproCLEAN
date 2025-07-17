@@ -32,6 +32,9 @@ class KiwiSaverCalculationRequest(BaseModel):
     employer_contribution_rate: float = 3.0
     maturity_age: int = 65
     already_in_kiwisaver: bool = False
+    # Post-retirement analysis
+    post_retirement_spending: float = 0
+    life_expectancy: int = 85
 
 
 # CLIENT ENDPOINTS
@@ -436,11 +439,8 @@ def calculate_kiwisaver_projection(
             kiwisaver_account.voluntary_contributions = request.voluntary_savings
             kiwisaver_account.maturity_age = request.maturity_age
             kiwisaver_account.provider_name = request.provider_name
-            # Only update employment_income if it differs from annual_income
-            if request.employment_income != family_member.annual_income:
-                kiwisaver_account.employment_income = request.employment_income
-            else:
-                kiwisaver_account.employment_income = None
+            # Always save the employment_income from the request
+            kiwisaver_account.employment_income = request.employment_income
             # Note: risk_profile is stored as enum in KiwiSaverAccount, but we use RiskProfile table for calculations
             db.commit()
     
@@ -464,12 +464,8 @@ def calculate_kiwisaver_projection(
             raise HTTPException(status_code=500, detail="No risk profiles configured for this firm")
         
         # Calculate projection
-        # Use employment_income from account if set, otherwise use family member's annual_income
-        effective_employment_income = (
-            kiwisaver_account.employment_income 
-            if kiwisaver_account.employment_income is not None 
-            else family_member.annual_income or 0
-        )
+        # Use employment_income from account, default to 0 if not set
+        effective_employment_income = kiwisaver_account.employment_income or 0
         
         calculator = KiwiSaverCalculator(db)
         projection_result = calculator.generate_projection(
@@ -479,7 +475,9 @@ def calculate_kiwisaver_projection(
             employment_income=effective_employment_income,
             marginal_tax_rate=request.marginal_tax_rate,
             voluntary_savings=request.voluntary_savings,
-            use_current_balance=request.already_in_kiwisaver
+            use_current_balance=request.already_in_kiwisaver,
+            post_retirement_spending=request.post_retirement_spending,
+            life_expectancy=request.life_expectancy
         )
         
         # Generate chart data
@@ -507,7 +505,7 @@ def calculate_kiwisaver_projection(
         db.add(audit_log)
         db.commit()
         
-        return {
+        response_data = {
             "member_info": {
                 "name": f"{family_member.first_name} {family_member.last_name}",
                 "age": projection_result['current_age'],
@@ -534,6 +532,12 @@ def calculate_kiwisaver_projection(
             "chart_data": chart_data,
             "detailed_projections": projection_result['projections']
         }
+        
+        # Add post-retirement analysis if available
+        if projection_result.get('post_retirement_analysis'):
+            response_data['post_retirement_analysis'] = projection_result['post_retirement_analysis']
+        
+        return response_data
         
     except Exception as e:
         print(f"Error in calculate_kiwisaver_projection: {str(e)}")
@@ -764,10 +768,8 @@ def create_kiwisaver_account(
     except ValueError:
         risk_profile_enum = RiskProfileEnum.BALANCED
     
-    # Only set employment_income if it differs from family member's annual_income
-    employment_income_to_save = None
-    if account.employment_income is not None and account.employment_income != family_member.annual_income:
-        employment_income_to_save = account.employment_income
+    # Always save the employment_income from the request
+    employment_income_to_save = account.employment_income
     
     new_account = KiwiSaverAccount(
         client_id=client_id,
@@ -843,17 +845,7 @@ def update_kiwisaver_account(
         except ValueError:
             update_data["risk_profile"] = RiskProfileEnum.BALANCED
     
-    # Handle employment_income specially
-    if "employment_income" in update_data:
-        # Get the family member to check annual_income
-        family_member = db.query(FamilyMember).filter(
-            FamilyMember.id == account.family_member_id
-        ).first()
-        
-        if family_member:
-            # Only save employment_income if it differs from annual_income
-            if update_data["employment_income"] == family_member.annual_income:
-                update_data["employment_income"] = None
+    # employment_income can be saved directly now
     
     for field, value in update_data.items():
         setattr(account, field, value)

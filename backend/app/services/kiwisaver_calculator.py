@@ -116,7 +116,8 @@ class KiwiSaverCalculator:
     def generate_projection(self, kiwisaver_account: KiwiSaverAccount, 
                           family_member: FamilyMember, risk_profile: RiskProfile,
                           employment_income: float = 0, marginal_tax_rate: float = 30.0,
-                          voluntary_savings: float = 0, use_current_balance: bool = True) -> Dict:
+                          voluntary_savings: float = 0, use_current_balance: bool = True,
+                          post_retirement_spending: float = 0, life_expectancy: int = 85) -> Dict:
         """
         Generate KiwiSaver projection replicating original FinPro logic
         """
@@ -218,7 +219,18 @@ class KiwiSaverCalculator:
             start_target = end_target
             start_low = end_low
         
-        return {
+        # Calculate post-retirement analysis if spending amount provided
+        post_retirement_analysis = None
+        if post_retirement_spending > 0:
+            post_retirement_analysis = self.calculate_fund_longevity(
+                final_balance=start_target,
+                annual_spending=post_retirement_spending,
+                maturity_age=maturity_age,
+                life_expectancy=life_expectancy,
+                inflation_rate=2.5  # Assume 2.5% inflation for spending increases
+            )
+
+        result = {
             'projections': projections,
             'final_target': start_target,
             'final_low': start_low,
@@ -228,6 +240,124 @@ class KiwiSaverCalculator:
             'years_to_maturity': years_to_maturity,
             'current_age': current_age,
             'maturity_age': maturity_age
+        }
+        
+        # Add post-retirement analysis if available
+        if post_retirement_analysis:
+            result['post_retirement_analysis'] = post_retirement_analysis
+            
+        return result
+    
+    def calculate_fund_longevity(self, final_balance: float, annual_spending: float, 
+                               maturity_age: int, life_expectancy: int, 
+                               inflation_rate: float = 2.5) -> Dict:
+        """
+        Calculate how long KiwiSaver funds will last in retirement
+        """
+        years_in_retirement = life_expectancy - maturity_age
+        remaining_balance = final_balance
+        annual_spending_current = annual_spending
+        fund_depletion_data = []
+        years_funds_last = 0
+        
+        # Simulate year by year spending in retirement
+        for year in range(years_in_retirement + 5):  # Add buffer years to see depletion
+            age = maturity_age + year
+            
+            # Apply inflation to spending
+            if year > 0:
+                annual_spending_current *= (1 + inflation_rate / 100)
+            
+            # Deduct annual spending from remaining balance
+            remaining_balance -= annual_spending_current
+            
+            fund_depletion_data.append({
+                'age': age,
+                'year_in_retirement': year + 1,
+                'annual_spending': round(annual_spending_current, 0),
+                'remaining_balance': max(0, round(remaining_balance, 0))
+            })
+            
+            # Track when funds run out
+            if remaining_balance > 0 and years_funds_last == 0:
+                years_funds_last = year + 1
+            elif remaining_balance <= 0 and years_funds_last == 0:
+                years_funds_last = year
+                break
+        
+        # Calculate shortfall if funds run out before life expectancy
+        shortfall_years = max(0, years_in_retirement - years_funds_last)
+        funds_last_until_age = maturity_age + years_funds_last
+        
+        # Calculate sustainable spending amounts
+        sustainable_spending = self.calculate_sustainable_spending(
+            final_balance, years_in_retirement, inflation_rate
+        )
+        
+        return {
+            'years_funds_last': years_funds_last,
+            'funds_last_until_age': funds_last_until_age,
+            'shortfall_years': shortfall_years,
+            'life_expectancy': life_expectancy,
+            'years_in_retirement': years_in_retirement,
+            'fund_sufficient': years_funds_last >= years_in_retirement,
+            'fund_depletion_data': fund_depletion_data[:min(len(fund_depletion_data), years_in_retirement + 2)],
+            'sustainable_spending': sustainable_spending
+        }
+    
+    def calculate_sustainable_spending(self, final_balance: float, years_in_retirement: int, 
+                                     inflation_rate: float = 2.5) -> Dict:
+        """
+        Calculate the sustainable annual and weekly spending amounts that will last exactly 
+        until life expectancy, accounting for inflation.
+        
+        This is essentially a present value of annuity calculation where we solve for the payment.
+        """
+        if years_in_retirement <= 0 or final_balance <= 0:
+            return {
+                'annual_amount': 0,
+                'weekly_amount': 0,
+                'monthly_amount': 0,
+                'calculation_method': 'insufficient_data'
+            }
+        
+        # Convert inflation rate to decimal
+        inflation_decimal = inflation_rate / 100
+        
+        if inflation_decimal == 0:
+            # Simple case: no inflation
+            annual_amount = final_balance / years_in_retirement
+        else:
+            # Complex case: account for inflation
+            # Present value of growing annuity formula: PMT = PV / [((1 - (1+g)^n * (1+r)^-n) / (r-g))]
+            # Where: PV = present value (final_balance), n = years, r = discount rate, g = growth rate
+            # For retirement spending, we assume no real return (discount rate = inflation rate)
+            # This simplifies to: PMT = PV * r / (1 - (1+r)^-n)
+            
+            # Calculate the annual payment for an inflation-adjusted annuity
+            # Using the present value of growing annuity formula
+            r = inflation_decimal  # Real discount rate (assuming no real return in retirement)
+            n = years_in_retirement
+            
+            if abs(r) < 0.0001:  # Essentially zero inflation
+                annual_amount = final_balance / n
+            else:
+                # Present value of growing annuity where payments grow at inflation rate
+                # PMT = PV * r / (1 - (1+r)^-n)
+                pv_factor = (1 - (1 + r) ** -n) / r
+                annual_amount = final_balance / pv_factor
+        
+        # Calculate weekly and monthly amounts
+        weekly_amount = annual_amount / 52
+        monthly_amount = annual_amount / 12
+        
+        return {
+            'annual_amount': round(annual_amount, 0),
+            'weekly_amount': round(weekly_amount, 0),
+            'monthly_amount': round(monthly_amount, 0),
+            'calculation_method': 'inflation_adjusted_annuity',
+            'years_in_retirement': years_in_retirement,
+            'inflation_rate': inflation_rate
         }
     
     def calculate_today_value(self, future_value: float, years: int, inflation_rate: float = 2.5) -> float:

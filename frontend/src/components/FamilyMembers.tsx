@@ -25,7 +25,6 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
     employment_status: 'employed',
     occupation: '',
     employer: '',
-    annual_income: 0,
     expected_retirement_age: 65,
     kiwisaver_member: true,
     kiwisaver_contribution_rate: 3
@@ -137,7 +136,6 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
       employment_status: member.employment_status || 'employed',
       occupation: member.occupation || '',
       employer: member.employer || '',
-      annual_income: member.annual_income || 0,
       expected_retirement_age: member.expected_retirement_age || 65,
       kiwisaver_member: member.kiwisaver_member || false,
       kiwisaver_contribution_rate: member.kiwisaver_contribution_rate || 3
@@ -310,18 +308,6 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                   </div>
                 )}
                 
-                {!member.is_dependent && member.annual_income > 0 && (
-                  <div style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    marginBottom: '8px',
-                    fontSize: '14px',
-                    color: '#6b7280'
-                  }}>
-                    <span style={{ marginRight: '8px' }}>💰</span>
-                    ${member.annual_income.toLocaleString()} annually
-                  </div>
-                )}
                 
                 {member.kiwisaver_member && (
                   <div style={{ 
@@ -826,16 +812,6 @@ export default function FamilyMembers({ clientId }: FamilyMembersProps) {
                         placeholder="e.g. Software Engineer"
                       />
 
-                      <FormField
-                        label="Annual Income"
-                        name="annual_income"
-                        type="number"
-                        value={formData.annual_income}
-                        onChange={(e) => setFormData({ ...formData, annual_income: parseInt(e.target.value) || 0 })}
-                        icon="💰"
-                        placeholder="0"
-                        helpText="NZD per year before tax"
-                      />
                     </div>
                   </div>
                 </div>

@@ -16,6 +16,7 @@ import type {
 } from '../api/investments';
 import { apiClient } from '../api/client';
 import SimplePortfolioWizard from '../components/SimplePortfolioWizard';
+import { useToast } from '../contexts/ToastContext';
 
 interface RiskProfile {
   id: number;
@@ -28,6 +29,7 @@ interface RiskProfile {
 const ModelPortfolios: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [editingPortfolio, setEditingPortfolio] = useState<ModelPortfolio | null>(null);
@@ -104,7 +106,7 @@ const ModelPortfolios: React.FC = () => {
       navigate(`/model-portfolios/${response.data.id}/builder`);
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to create portfolio');
+      showToast(error.response?.data?.detail || 'Failed to create portfolio', 'error');
     },
   });
 
@@ -114,11 +116,11 @@ const ModelPortfolios: React.FC = () => {
       investmentApi.updateModelPortfolio(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['modelPortfolios'] });
-      alert('Portfolio updated successfully');
+      showToast('Portfolio updated successfully', 'success');
       resetForm();
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to update portfolio');
+      showToast(error.response?.data?.detail || 'Failed to update portfolio', 'error');
     },
   });
 
@@ -127,10 +129,10 @@ const ModelPortfolios: React.FC = () => {
     mutationFn: (id: number) => investmentApi.deleteModelPortfolio(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['modelPortfolios'] });
-      alert('Portfolio deleted successfully');
+      showToast('Portfolio deleted successfully', 'success');
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to delete portfolio');
+      showToast(error.response?.data?.detail || 'Failed to delete portfolio', 'error');
     },
   });
 
@@ -148,7 +150,7 @@ const ModelPortfolios: React.FC = () => {
       setAllocationInput('');
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to add investment');
+      showToast(error.response?.data?.detail || 'Failed to add investment', 'error');
     },
   });
 
@@ -162,7 +164,7 @@ const ModelPortfolios: React.FC = () => {
       }
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to update selection');
+      showToast(error.response?.data?.detail || 'Failed to update selection', 'error');
     },
   });
 
@@ -176,7 +178,7 @@ const ModelPortfolios: React.FC = () => {
       }
     },
     onError: (error: any) => {
-      alert(error.response?.data?.detail || 'Failed to delete selection');
+      showToast(error.response?.data?.detail || 'Failed to delete selection', 'error');
     },
   });
 

@@ -5,9 +5,19 @@ from app.models.financial import (
     FrequencyEnum, 
     IncomeTypeEnum, 
     ExpenseTypeEnum, 
-    RiskProfileEnum
+    RiskProfileEnum,
+    MortgageTypeEnum
 )
 from .base import BaseSchema, BaseResponse
+
+# Simple family member schema for relationships
+class FamilyMemberSimple(BaseSchema):
+    id: int
+    first_name: str
+    last_name: str
+    
+    class Config:
+        from_attributes = True
 
 
 class IncomeStreamBase(BaseSchema):
@@ -21,6 +31,23 @@ class IncomeStreamBase(BaseSchema):
     end_date: Optional[date] = None
     inflation_adjusted: str = "yes"
     notes: Optional[str] = None
+    
+    # Enhanced fields
+    family_member_id: Optional[int] = None
+    employer: Optional[str] = None
+    tax_rate: Optional[float] = None
+    is_primary_income: Optional[bool] = False
+    is_passive: Optional[bool] = False
+    continues_in_retirement: Optional[bool] = False
+    growth_rate: Optional[float] = None
+    review_date: Optional[date] = None
+    payment_method: Optional[str] = None
+    account_details: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
+    is_guaranteed: Optional[bool] = False
+    risk_level: Optional[str] = None
+    escalation_rate: Optional[float] = None
 
     @validator('current_amount', 'future_amount', 'retired_amount')
     def validate_amounts(cls, v):
@@ -45,11 +72,28 @@ class IncomeStreamUpdate(BaseSchema):
     inflation_adjusted: Optional[str] = None
     notes: Optional[str] = None
     family_member_id: Optional[int] = None
+    
+    # Enhanced fields for detailed income tracking
+    employer: Optional[str] = None
+    tax_rate: Optional[float] = None
+    is_primary_income: Optional[bool] = None
+    is_passive: Optional[bool] = None
+    continues_in_retirement: Optional[bool] = None
+    growth_rate: Optional[float] = None
+    review_date: Optional[date] = None
+    payment_method: Optional[str] = None
+    account_details: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
+    is_guaranteed: Optional[bool] = None
+    risk_level: Optional[str] = None
+    escalation_rate: Optional[float] = None
 
 
 class IncomeStreamResponse(IncomeStreamBase, BaseResponse):
     client_id: int
     family_member_id: Optional[int] = None
+    family_member: Optional[FamilyMemberSimple] = None
     
     class Config:
         from_attributes = True
@@ -66,6 +110,26 @@ class ExpenseCategoryBase(BaseSchema):
     end_date: Optional[date] = None
     inflation_adjusted: str = "yes"
     notes: Optional[str] = None
+    
+    # New detailed fields
+    expense_group_id: Optional[int] = None
+    owner_type: Optional[str] = "household"
+    family_member_id: Optional[int] = None
+    is_shared: Optional[bool] = False
+    client_percentage: Optional[float] = 50.0
+    spouse_percentage: Optional[float] = 50.0
+    is_tax_deductible: Optional[bool] = False
+    tax_deductible_percentage: Optional[float] = 0.0
+    is_essential: Optional[bool] = True
+    continues_in_retirement: Optional[bool] = True
+    retirement_percentage: Optional[float] = 100.0
+    growth_rate: Optional[float] = None
+    review_date: Optional[date] = None
+    provider: Optional[str] = None
+    account_number: Optional[str] = None
+    payment_method: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
 
     @validator('current_amount', 'future_amount', 'retired_amount')
     def validate_amounts(cls, v):
@@ -89,6 +153,26 @@ class ExpenseCategoryUpdate(BaseSchema):
     end_date: Optional[date] = None
     inflation_adjusted: Optional[str] = None
     notes: Optional[str] = None
+    
+    # New detailed fields
+    expense_group_id: Optional[int] = None
+    owner_type: Optional[str] = None
+    family_member_id: Optional[int] = None
+    is_shared: Optional[bool] = None
+    client_percentage: Optional[float] = None
+    spouse_percentage: Optional[float] = None
+    is_tax_deductible: Optional[bool] = None
+    tax_deductible_percentage: Optional[float] = None
+    is_essential: Optional[bool] = None
+    continues_in_retirement: Optional[bool] = None
+    retirement_percentage: Optional[float] = None
+    growth_rate: Optional[float] = None
+    review_date: Optional[date] = None
+    provider: Optional[str] = None
+    account_number: Optional[str] = None
+    payment_method: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
 
 
 class ExpenseCategoryResponse(ExpenseCategoryBase, BaseResponse):
@@ -402,3 +486,110 @@ class RetirementSummary(BaseSchema):
     financial_goals: Optional[List[FinancialGoalResponse]] = []
     projections: List[RetirementProjectionResponse]
     financial_summary: Optional[ClientFinancialSummary] = None
+
+
+# Mortgage Schemas
+class MortgageBase(BaseSchema):
+    property_description: str
+    
+    # Current State
+    current_value: float = 0.0
+    current_balance: float = 0.0
+    current_interest_rate: float = 0.0
+    current_payment: float = 0.0
+    current_payment_frequency: FrequencyEnum = FrequencyEnum.MONTHLY
+    current_loan_term_years: int = 30
+    current_years_remaining: Optional[int] = None
+    current_mortgage_type: MortgageTypeEnum = MortgageTypeEnum.PRINCIPAL_AND_INTEREST
+    current_offset_balance: float = 0.0
+    
+    # Advised State
+    advised_value: Optional[float] = None
+    advised_balance: Optional[float] = None
+    advised_interest_rate: Optional[float] = None
+    advised_payment: Optional[float] = None
+    advised_payment_frequency: Optional[FrequencyEnum] = None
+    advised_loan_term_years: Optional[int] = None
+    advised_years_remaining: Optional[int] = None
+    advised_mortgage_type: Optional[MortgageTypeEnum] = None
+    advised_offset_balance: Optional[float] = None
+    advised_extra_payments: Optional[float] = None
+    
+    # Additional fields
+    lender_name: Optional[str] = None
+    loan_start_date: Optional[date] = None
+    fixed_rate_end_date: Optional[date] = None
+    is_investment_property: bool = False
+    rental_income: Optional[float] = None
+    rental_frequency: Optional[FrequencyEnum] = None
+    
+    notes: Optional[str] = None
+    
+    @validator('current_interest_rate', 'advised_interest_rate')
+    def validate_interest_rate(cls, v):
+        if v is not None and (v < 0 or v > 100):
+            raise ValueError('Interest rate must be between 0 and 100')
+        return v
+    
+    @validator('current_value', 'current_balance', 'current_payment', 'advised_value', 'advised_balance', 'advised_payment')
+    def validate_amounts(cls, v):
+        if v is not None and v < 0:
+            raise ValueError('Amount cannot be negative')
+        return v
+
+
+class MortgageCreate(MortgageBase):
+    pass
+
+
+class MortgageUpdate(BaseSchema):
+    property_description: Optional[str] = None
+    
+    # Current State
+    current_value: Optional[float] = None
+    current_balance: Optional[float] = None
+    current_interest_rate: Optional[float] = None
+    current_payment: Optional[float] = None
+    current_payment_frequency: Optional[FrequencyEnum] = None
+    current_loan_term_years: Optional[int] = None
+    current_years_remaining: Optional[int] = None
+    current_mortgage_type: Optional[MortgageTypeEnum] = None
+    current_offset_balance: Optional[float] = None
+    
+    # Advised State
+    advised_value: Optional[float] = None
+    advised_balance: Optional[float] = None
+    advised_interest_rate: Optional[float] = None
+    advised_payment: Optional[float] = None
+    advised_payment_frequency: Optional[FrequencyEnum] = None
+    advised_loan_term_years: Optional[int] = None
+    advised_years_remaining: Optional[int] = None
+    advised_mortgage_type: Optional[MortgageTypeEnum] = None
+    advised_offset_balance: Optional[float] = None
+    advised_extra_payments: Optional[float] = None
+    
+    # Additional fields
+    lender_name: Optional[str] = None
+    loan_start_date: Optional[date] = None
+    fixed_rate_end_date: Optional[date] = None
+    is_investment_property: Optional[bool] = None
+    rental_income: Optional[float] = None
+    rental_frequency: Optional[FrequencyEnum] = None
+    
+    notes: Optional[str] = None
+
+
+class MortgageResponse(MortgageBase, BaseResponse):
+    client_id: int
+    calculation_metadata: Optional[Dict[str, Any]] = None
+    
+    # Calculated fields
+    current_equity: Optional[float] = None
+    advised_equity: Optional[float] = None
+    current_ltv: Optional[float] = None  # Loan to Value ratio
+    advised_ltv: Optional[float] = None
+    years_saved: Optional[int] = None  # Years saved with advised scenario
+    interest_saved: Optional[float] = None  # Total interest saved with advised scenario
+    
+    class Config:
+        from_attributes = True

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, ChevronDown, ChevronRight, DollarSign, TrendingUp, TrendingDown, Edit2, Trash2 } from 'lucide-react';
+import { Plus, ChevronDown, ChevronRight, DollarSign, TrendingUp, TrendingDown, Edit2, Trash2, Eye } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
+import ExpenseDetailModal from './ExpenseDetailModal';
 
 interface ExpenseGroup {
   id: number;
@@ -24,6 +25,28 @@ interface ExpenseCategory {
   inflation_adjusted: string;
   expense_group_id: number;
   template_id: number | null;
+  
+  // New detailed fields
+  start_date?: string;
+  end_date?: string;
+  review_date?: string;
+  owner_type?: string;
+  family_member_id?: number | null;
+  is_shared?: boolean;
+  client_percentage?: number;
+  spouse_percentage?: number;
+  is_tax_deductible?: boolean;
+  tax_deductible_percentage?: number;
+  is_essential?: boolean;
+  continues_in_retirement?: boolean;
+  retirement_percentage?: number;
+  growth_rate?: number | null;
+  provider?: string;
+  account_number?: string;
+  payment_method?: string;
+  category?: string;
+  sub_category?: string;
+  notes?: string;
 }
 
 interface GroupedExpense {
@@ -66,6 +89,8 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
   const [editingExpense, setEditingExpense] = useState<ExpenseCategory | null>(null);
   const [editingInlineId, setEditingInlineId] = useState<number | null>(null);
   const [inlineAmount, setInlineAmount] = useState<string>('');
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [detailExpense, setDetailExpense] = useState<ExpenseCategory | null>(null);
 
   // Fetch grouped expenses
   const { data: groupedExpenses, isLoading, error: groupedError } = useQuery({
@@ -101,6 +126,27 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
     setCustomAmount('');
     setCustomFrequency('monthly');
     setCustomDescription('');
+  };
+
+  // Handle detail modal
+  const handleViewDetails = (expense: ExpenseCategory) => {
+    setDetailExpense(expense);
+    setShowDetailModal(true);
+  };
+
+  const handleCloseDetailModal = () => {
+    setShowDetailModal(false);
+    setDetailExpense(null);
+  };
+
+  const handleSaveDetailedExpense = (data: any) => {
+    if (detailExpense) {
+      // Update existing expense with all fields
+      updateExpenseWithDetailsMutation.mutate({ id: detailExpense.id, data });
+    } else {
+      // Create new expense with all fields
+      createExpenseWithDetailsMutation.mutate({ ...data, expense_group_id: selectedGroupId });
+    }
   };
 
   // Open custom expense modal
@@ -254,6 +300,92 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
     onError: (error: unknown) => {
       const err = error as { response?: { data?: { detail?: string } }; message?: string };
       showToast(err.response?.data?.detail || err.message || 'Failed to delete expense', 'error');
+    }
+  });
+
+  // Create expense with full details
+  const createExpenseWithDetailsMutation = useMutation({
+    mutationFn: async (expenseData: any) => {
+      const response = await axios.post(
+        `http://localhost:8002/api/retirement/${clientId}/expenses`,
+        expenseData,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expenses-grouped', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['surplus-deficit', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['expense-categories', clientId] });
+      showToast('Expense added successfully', 'success');
+      onDataChange?.();
+    },
+    onError: (error: unknown) => {
+      const err = error as { response?: { data?: any }; message?: string };
+      let errorMessage = 'Failed to add expense';
+      
+      if (err.response?.data) {
+        if (typeof err.response.data === 'string') {
+          errorMessage = err.response.data;
+        } else if (err.response.data.detail) {
+          if (typeof err.response.data.detail === 'string') {
+            errorMessage = err.response.data.detail;
+          } else if (Array.isArray(err.response.data.detail)) {
+            errorMessage = err.response.data.detail.map((e: any) => e.msg || e.message || String(e)).join(', ');
+          } else {
+            errorMessage = JSON.stringify(err.response.data.detail);
+          }
+        } else {
+          errorMessage = JSON.stringify(err.response.data);
+        }
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+      
+      showToast(errorMessage, 'error');
+    }
+  });
+
+  // Update expense with full details
+  const updateExpenseWithDetailsMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const response = await axios.put(
+        `http://localhost:8002/api/retirement/${clientId}/expenses/${id}`,
+        data,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['expenses-grouped', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['surplus-deficit', clientId] });
+      queryClient.invalidateQueries({ queryKey: ['expense-categories', clientId] });
+      showToast('Expense updated successfully', 'success');
+      onDataChange?.();
+    },
+    onError: (error: unknown) => {
+      const err = error as { response?: { data?: any }; message?: string };
+      let errorMessage = 'Failed to update expense';
+      
+      if (err.response?.data) {
+        if (typeof err.response.data === 'string') {
+          errorMessage = err.response.data;
+        } else if (err.response.data.detail) {
+          if (typeof err.response.data.detail === 'string') {
+            errorMessage = err.response.data.detail;
+          } else if (Array.isArray(err.response.data.detail)) {
+            errorMessage = err.response.data.detail.map((e: any) => e.msg || e.message || String(e)).join(', ');
+          } else {
+            errorMessage = JSON.stringify(err.response.data.detail);
+          }
+        } else {
+          errorMessage = JSON.stringify(err.response.data);
+        }
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+      
+      showToast(errorMessage, 'error');
     }
   });
 
@@ -567,7 +699,11 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
                       <div className="flex items-center justify-between mb-3">
                         <h5 className="font-medium text-gray-900">Expenses</h5>
                         <button
-                          onClick={() => handleAddCustomExpense(groupData.group.id)}
+                          onClick={() => {
+                            setSelectedGroupId(groupData.group.id);
+                            setDetailExpense(null);
+                            setShowDetailModal(true);
+                          }}
                           className="text-sm bg-blue-600 text-white px-3 py-1 rounded-lg hover:bg-blue-700 transition-colors flex items-center"
                         >
                           <Plus className="w-4 h-4 mr-1" />
@@ -578,88 +714,117 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
                       {groupData.expenses.length > 0 ? (
                         <div className="space-y-2">
                           {groupData.expenses.map((expense) => (
-                            <div key={expense.id} className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group">
-                              <div className="flex-1">
-                                <span className="font-medium text-gray-900">{expense.description}</span>
-                                <span className="text-sm text-gray-500 ml-2">
-                                  ({formatFrequency(expense.frequency)})
-                                </span>
-                              </div>
-                              <div className="flex items-center space-x-3">
-                                {editingInlineId === expense.id ? (
-                                  // Inline editing mode
-                                  <div className="flex items-center space-x-2">
-                                    <input
-                                      type="number"
-                                      value={inlineAmount}
-                                      onChange={(e) => setInlineAmount(e.target.value)}
-                                      className="w-24 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                      placeholder="0.00"
-                                      step="0.01"
-                                      min="0"
-                                      autoFocus
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                          handleSaveInlineEdit(expense);
-                                        } else if (e.key === 'Escape') {
-                                          handleCancelInlineEdit();
-                                        }
-                                      }}
-                                    />
-                                    <button
-                                      onClick={() => handleSaveInlineEdit(expense)}
-                                      className="p-1 text-green-600 hover:bg-green-100 rounded transition-colors"
-                                      title="Save"
-                                    >
-                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                      </svg>
-                                    </button>
-                                    <button
-                                      onClick={handleCancelInlineEdit}
-                                      className="p-1 text-gray-600 hover:bg-gray-100 rounded transition-colors"
-                                      title="Cancel"
-                                    >
-                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                      </svg>
-                                    </button>
-                                  </div>
-                                ) : (
-                                  // Display mode
-                                  <div className="flex items-center space-x-2">
-                                    <span 
-                                      className="font-medium text-gray-900 cursor-pointer hover:text-blue-600 transition-colors"
-                                      onClick={() => handleStartInlineEdit(expense)}
-                                      title="Click to edit amount"
-                                    >
-                                      {expense.current_amount === 0 ? 
-                                        <span className="text-gray-400">Click to set</span> :
-                                        formatCurrency(expense.current_amount)
+                            <div key={expense.id} className="py-3 px-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group">
+                              {/* Header row with title and actions */}
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="flex-1">
+                                  <span className="font-medium text-gray-900">{expense.description}</span>
+                                  <span className="text-sm text-gray-500 ml-2">
+                                    ({formatFrequency(expense.frequency)})
+                                  </span>
+                                </div>
+                                <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    onClick={() => handleViewDetails(expense)}
+                                    className="p-1 text-green-600 hover:bg-green-100 rounded transition-colors"
+                                    title="View full details"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleEditExpense(expense)}
+                                    className="p-1 text-blue-600 hover:bg-blue-100 rounded transition-colors"
+                                    title="Quick edit"
+                                  >
+                                    <Edit2 className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      if (confirm('Are you sure you want to delete this expense?')) {
+                                        deleteExpenseMutation.mutate(expense.id);
                                       }
-                                    </span>
-                                    <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                      <button
-                                        onClick={() => handleEditExpense(expense)}
-                                        className="p-1 text-blue-600 hover:bg-blue-100 rounded transition-colors"
-                                        title="Edit expense details"
-                                      >
-                                        <Edit2 className="w-4 h-4" />
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          if (confirm('Are you sure you want to delete this expense?')) {
-                                            deleteExpenseMutation.mutate(expense.id);
+                                    }}
+                                    className="p-1 text-red-600 hover:bg-red-100 rounded transition-colors"
+                                    title="Delete expense"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+                              
+                              {/* Three-period expense display */}
+                              <div className="grid grid-cols-3 gap-4 text-sm">
+                                <div className="text-center">
+                                  <div className="text-xs font-medium text-gray-600 mb-1">Current</div>
+                                  {editingInlineId === expense.id ? (
+                                    <div className="flex items-center justify-center space-x-1">
+                                      <input
+                                        type="number"
+                                        value={inlineAmount}
+                                        onChange={(e) => setInlineAmount(e.target.value)}
+                                        className="w-20 px-2 py-1 text-xs border border-gray-300 rounded text-center focus:ring-2 focus:ring-blue-500"
+                                        step="0.01"
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            handleSaveInlineEdit(expense);
+                                          } else if (e.key === 'Escape') {
+                                            handleCancelInlineEdit();
                                           }
                                         }}
-                                        className="p-1 text-red-600 hover:bg-red-100 rounded transition-colors"
-                                        title="Delete expense"
+                                        autoFocus
+                                      />
+                                      <button
+                                        onClick={() => handleSaveInlineEdit(expense)}
+                                        className="p-1 text-green-600 hover:bg-green-100 rounded transition-colors"
+                                        title="Save"
                                       >
-                                        <Trash2 className="w-4 h-4" />
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                        </svg>
+                                      </button>
+                                      <button
+                                        onClick={handleCancelInlineEdit}
+                                        className="p-1 text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                                        title="Cancel"
+                                      >
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
                                       </button>
                                     </div>
+                                  ) : (
+                                    <div 
+                                      className="font-semibold text-blue-600 cursor-pointer hover:text-blue-800 transition-colors"
+                                      onClick={() => handleStartInlineEdit(expense)}
+                                      title="Click to edit current amount"
+                                    >
+                                      {expense.current_amount === 0 ? 
+                                        <span className="text-gray-400 text-xs">Not set</span> :
+                                        formatCurrency(expense.current_amount)
+                                      }
+                                    </div>
+                                  )}
+                                </div>
+                                
+                                <div className="text-center">
+                                  <div className="text-xs font-medium text-gray-600 mb-1">After Advice</div>
+                                  <div className="font-semibold text-green-600">
+                                    {expense.future_amount !== null && expense.future_amount !== undefined ? 
+                                      formatCurrency(expense.future_amount) :
+                                      <span className="text-gray-400 text-xs">Not set</span>
+                                    }
                                   </div>
-                                )}
+                                </div>
+                                
+                                <div className="text-center">
+                                  <div className="text-xs font-medium text-gray-600 mb-1">Retired</div>
+                                  <div className="font-semibold text-orange-600">
+                                    {expense.retired_amount !== null && expense.retired_amount !== undefined ? 
+                                      formatCurrency(expense.retired_amount) :
+                                      <span className="text-gray-400 text-xs">Not set</span>
+                                    }
+                                  </div>
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -677,6 +842,15 @@ const CategorizedExpenseView: React.FC<CategorizedExpenseViewProps> = ({ clientI
           })}
         </div>
       </div>
+
+      {/* Expense Detail Modal */}
+      <ExpenseDetailModal
+        isOpen={showDetailModal}
+        onClose={handleCloseDetailModal}
+        expense={detailExpense}
+        clientId={clientId}
+        onSave={handleSaveDetailedExpense}
+      />
     </div>
   );
 };

@@ -46,7 +46,7 @@ class FamilyMemberBase(BaseSchema):
     employment_status: Optional[EmploymentStatusEnum] = None
     occupation: Optional[str] = None
     employer: Optional[str] = None
-    annual_income: int = 0
+    # annual_income removed - use income_streams for comprehensive income tracking
     initial_risk_profile: RiskProfileEnum = RiskProfileEnum.BALANCED
     expected_retirement_age: int = 65
     already_retired: bool = False
@@ -74,7 +74,7 @@ class FamilyMemberUpdate(BaseSchema):
     employment_status: Optional[EmploymentStatusEnum] = None
     occupation: Optional[str] = None
     employer: Optional[str] = None
-    annual_income: Optional[int] = None
+    # annual_income removed - use income_streams for comprehensive income tracking
     initial_risk_profile: Optional[RiskProfileEnum] = None
     expected_retirement_age: Optional[int] = None
     already_retired: Optional[bool] = None

@@ -26,11 +26,13 @@ from .financial import (
     KiwiSaverAccount,
     RecurringExpense,
     FinancialGoal,
+    Mortgage,
     FrequencyEnum,
     IncomeTypeEnum,
     ExpenseTypeEnum,
     RiskProfileEnum,
-    EmploymentStatusEnum
+    EmploymentStatusEnum,
+    MortgageTypeEnum
 )
 from .risk_assessment import (
     RiskQuestionnaire,

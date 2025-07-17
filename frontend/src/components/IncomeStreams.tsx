@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import axios from 'axios';
+import { Eye, Plus } from 'lucide-react';
+import IncomeDetailModal from './IncomeDetailModal';
+import { clientApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import FormField from './FormField';
+import { useToast } from '../contexts/ToastContext';
 
 interface IncomeStream {
   id: number;
@@ -20,14 +22,9 @@ interface IncomeStream {
     first_name: string;
     last_name: string;
   };
+  [key: string]: any;
 }
 
-interface FamilyMember {
-  id: number;
-  first_name: string;
-  last_name: string;
-  is_primary: boolean;
-}
 
 interface IncomeStreamsProps {
   clientId: number;
@@ -37,96 +34,100 @@ interface IncomeStreamsProps {
 export default function IncomeStreams({ clientId, onDataChange }: IncomeStreamsProps) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
-  const [isAdding, setIsAdding] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formData, setFormData] = useState({
-    description: '',
-    income_type: 'employment',
-    frequency: 'monthly',
-    current_amount: 0,
-    future_amount: null as number | null,
-    retired_amount: null as number | null,
-    inflation_adjusted: 'yes',
-    family_member_id: null as number | null
-  });
+  const { showToast } = useToast();
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [selectedIncome, setSelectedIncome] = useState<IncomeStream | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
 
   // Fetch income streams
   const { data: incomeStreams = [], isLoading } = useQuery({
     queryKey: ['income-streams', clientId],
-    queryFn: async () => {
-      const response = await axios.get(
-        `http://localhost:8002/api/retirement/${clientId}/income`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return response.data;
-    }
+    queryFn: () => clientApi.getIncomeStreams(clientId).then(res => res.data),
+    enabled: !!clientId
   });
 
   // Fetch family members for association
   const { data: familyMembers = [] } = useQuery({
     queryKey: ['family-members', clientId],
-    queryFn: async () => {
-      const response = await axios.get(
-        `http://localhost:8002/api/clients/${clientId}/family-members`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return response.data;
-    }
+    queryFn: () => clientApi.getFamilyMembers(clientId).then(res => res.data),
+    enabled: !!clientId
   });
 
-  // Create mutation
-  const createMutation = useMutation({
-    mutationFn: async (data: typeof formData) => {
-      const response = await axios.post(
-        `http://localhost:8002/api/retirement/${clientId}/income`,
-        data,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return response.data;
+  // Create/Update mutation
+  const saveIncomeMutation = useMutation({
+    mutationFn: async (data: any) => {
+      if (isEditing && selectedIncome) {
+        return clientApi.updateIncomeStream(clientId, selectedIncome.id, data);
+      } else {
+        return clientApi.createIncomeStream(clientId, data);
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['income-streams', clientId] });
       queryClient.invalidateQueries({ queryKey: ['retirement-summary', clientId] });
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
-      setIsAdding(false);
-      resetForm();
+      setShowDetailModal(false);
+      setSelectedIncome(null);
+      setIsEditing(false);
+      showToast(isEditing ? 'Income updated successfully!' : 'Income added successfully!', 'success');
       onDataChange?.();
+    },
+    onError: (error: any) => {
+      console.error('Error saving income:', error.response?.data);
+      let errorMessage = 'Failed to save income';
+      
+      if (error.response?.data?.detail) {
+        // Handle both string and array of errors
+        if (typeof error.response.data.detail === 'string') {
+          errorMessage = error.response.data.detail;
+        } else if (Array.isArray(error.response.data.detail)) {
+          // Handle validation errors array
+          errorMessage = error.response.data.detail
+            .map((err: any) => err.msg || err.message || 'Validation error')
+            .join(', ');
+        } else if (typeof error.response.data.detail === 'object') {
+          // Handle single validation error object
+          errorMessage = error.response.data.detail.msg || error.response.data.detail.message || 'Validation error';
+        }
+      }
+      
+      showToast(errorMessage, 'error');
     }
   });
 
-  // Update mutation
-  const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: typeof formData }) => {
-      const response = await axios.put(
-        `http://localhost:8002/api/retirement/${clientId}/income/${id}`,
-        data,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['income-streams', clientId] });
-      queryClient.invalidateQueries({ queryKey: ['retirement-summary', clientId] });
-      queryClient.invalidateQueries({ queryKey: ['client', clientId] });
-      setEditingId(null);
-      resetForm();
-      onDataChange?.();
-    }
-  });
 
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      await axios.delete(
-        `http://localhost:8002/api/retirement/${clientId}/income/${id}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      return clientApi.deleteIncomeStream(clientId, id);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['income-streams', clientId] });
       queryClient.invalidateQueries({ queryKey: ['retirement-summary', clientId] });
       queryClient.invalidateQueries({ queryKey: ['client', clientId] });
+      showToast('Income deleted successfully!', 'success');
       onDataChange?.();
+    },
+    onError: (error: any) => {
+      console.error('Error deleting income:', error.response?.data);
+      let errorMessage = 'Failed to delete income';
+      
+      if (error.response?.data?.detail) {
+        // Handle both string and array of errors
+        if (typeof error.response.data.detail === 'string') {
+          errorMessage = error.response.data.detail;
+        } else if (Array.isArray(error.response.data.detail)) {
+          // Handle validation errors array
+          errorMessage = error.response.data.detail
+            .map((err: any) => err.msg || err.message || 'Validation error')
+            .join(', ');
+        } else if (typeof error.response.data.detail === 'object') {
+          // Handle single validation error object
+          errorMessage = error.response.data.detail.msg || error.response.data.detail.message || 'Validation error';
+        }
+      }
+      
+      showToast(errorMessage, 'error');
     }
   });
 
@@ -139,46 +140,26 @@ export default function IncomeStreams({ clientId, onDataChange }: IncomeStreamsP
     }).format(amount);
   };
 
-  const resetForm = () => {
-    setFormData({
-      description: '',
-      income_type: 'employment',
-      frequency: 'monthly',
-      current_amount: 0,
-      future_amount: null,
-      retired_amount: null,
-      inflation_adjusted: 'yes',
-      family_member_id: null
-    });
+  const handleAddIncome = () => {
+    setSelectedIncome(null);
+    setIsEditing(false);
+    setShowDetailModal(true);
   };
 
   const handleEdit = (stream: IncomeStream) => {
-    setEditingId(stream.id);
-    setFormData({
-      description: stream.description,
-      income_type: stream.income_type,
-      frequency: stream.frequency,
-      current_amount: stream.current_amount,
-      future_amount: stream.future_amount,
-      retired_amount: stream.retired_amount,
-      inflation_adjusted: stream.inflation_adjusted,
-      family_member_id: stream.family_member_id
-    });
+    setSelectedIncome(stream);
+    setIsEditing(true);
+    setShowDetailModal(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, data: formData });
-    } else {
-      createMutation.mutate(formData);
+  const handleSaveIncome = (data: any) => {
+    saveIncomeMutation.mutate(data);
+  };
+
+  const handleDelete = (stream: IncomeStream) => {
+    if (window.confirm(`Are you sure you want to delete "${stream.description}"?`)) {
+      deleteMutation.mutate(stream.id);
     }
-  };
-
-  const handleCancel = () => {
-    setIsAdding(false);
-    setEditingId(null);
-    resetForm();
   };
 
   const getAnnualAmount = (amount: number, frequency: string) => {
@@ -206,419 +187,257 @@ export default function IncomeStreams({ clientId, onDataChange }: IncomeStreamsP
     sum + getAnnualAmount(stream.current_amount, stream.frequency), 0
   );
 
-  return (
-    <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <div>
-          <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0, color: '#1f2937' }}>
-            Income Streams
-          </h3>
-          <p style={{ fontSize: '14px', color: '#6b7280', marginTop: '4px' }}>
-            Total Annual Income: {formatCurrency(totalAnnualIncome)}
-          </p>
-        </div>
-        {!isAdding && !editingId && (
-          <button
-            onClick={() => setIsAdding(true)}
-            className="btn btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-          >
-            ➕ Add Income
-          </button>
-        )}
-      </div>
+  // Group income streams by family member
+  const groupedIncomeStreams = incomeStreams.reduce((groups: any, stream: IncomeStream) => {
+    const key = stream.family_member_id || 'household';
+    if (!groups[key]) {
+      groups[key] = {
+        member: stream.family_member || null,
+        streams: [],
+        total: 0
+      };
+    }
+    groups[key].streams.push(stream);
+    groups[key].total += getAnnualAmount(stream.current_amount, stream.frequency);
+    return groups;
+  }, {});
 
-      {(isAdding || editingId) && (
-        <div style={{
-          backgroundColor: 'white',
-          borderRadius: '20px',
-          padding: '32px',
-          boxShadow: '0 12px 48px rgba(0, 0, 0, 0.12)',
-          border: '1px solid #f1f5f9',
-          marginBottom: '32px'
-        }}>
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            marginBottom: '32px',
-            paddingBottom: '20px',
-            borderBottom: '2px solid #f8fafc'
-          }}>
-            <div style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginRight: '20px',
-              fontSize: '24px'
-            }}>
-              💰
+  // Income stream card component
+  const IncomeStreamCard = ({ stream, onEdit, onDelete, onView }: any) => (
+    <div className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors duration-200">
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <div className="flex items-center gap-3 mb-2">
+            <h4 className="font-semibold text-gray-900">{stream.description}</h4>
+            <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full capitalize">
+              {stream.income_type}
+            </span>
+            {stream.inflation_adjusted === 'yes' && (
+              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
+                +CPI
+              </span>
+            )}
+          </div>
+          
+          <div className="text-sm text-gray-600 mb-3">
+            <span className="capitalize">{stream.frequency}</span>
+          </div>
+          
+          <div className="grid grid-cols-3 gap-4 text-sm">
+            <div className="text-center">
+              <div className="text-xs font-medium text-gray-600 mb-1">Current</div>
+              <div className="font-semibold text-gray-900">
+                {formatCurrency(stream.current_amount)}
+              </div>
+              <div className="text-xs text-gray-500">
+                {formatCurrency(getAnnualAmount(stream.current_amount, stream.frequency))} annually
+              </div>
             </div>
+            
+            <div className="text-center">
+              <div className="text-xs font-medium text-gray-600 mb-1">After Advice</div>
+              <div className="font-semibold text-gray-900">
+                {stream.future_amount ? formatCurrency(stream.future_amount) : '—'}
+              </div>
+              <div className="text-xs text-gray-500">
+                {stream.future_amount 
+                  ? `${formatCurrency(getAnnualAmount(stream.future_amount, stream.frequency))} annually`
+                  : 'Not set'
+                }
+              </div>
+            </div>
+            
+            <div className="text-center">
+              <div className="text-xs font-medium text-gray-600 mb-1">Retired</div>
+              <div className="font-semibold text-gray-900">
+                {stream.retired_amount ? formatCurrency(stream.retired_amount) : '—'}
+              </div>
+              <div className="text-xs text-gray-500">
+                {stream.retired_amount 
+                  ? `${formatCurrency(getAnnualAmount(stream.retired_amount, stream.frequency))} annually`
+                  : 'Not set'
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-2 ml-4">
+          <button
+            onClick={() => onView(stream)}
+            className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors duration-200"
+            title="View Details"
+          >
+            <Eye size={16} />
+          </button>
+          <button
+            onClick={() => onEdit(stream)}
+            className="p-2 text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors duration-200"
+            title="Edit Income"
+          >
+            ✏️
+          </button>
+          <button
+            onClick={() => onDelete(stream)}
+            className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors duration-200"
+            title="Delete Income"
+            disabled={deleteMutation.isPending}
+          >
+            🗑️
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
+        <div className="bg-gradient-to-r from-green-50 to-emerald-50 p-6 border-b border-gray-100">
+          <div className="flex justify-between items-center">
             <div>
-              <h3 style={{
-                fontSize: '24px',
-                fontWeight: '700',
-                margin: '0 0 4px 0',
-                color: '#1f2937'
-              }}>
-                {editingId ? 'Edit Income Stream' : 'Add New Income Stream'}
-              </h3>
-              <p style={{
-                fontSize: '16px',
-                color: '#6b7280',
-                margin: 0
-              }}>
-                {editingId ? 'Update income information' : 'Enter details for the new income source'}
+              <h3 className="text-xl font-bold text-gray-900 mb-1">💰 Income Streams</h3>
+              <p className="text-sm text-gray-600">
+                Total Annual Income: {formatCurrency(totalAnnualIncome)}
               </p>
             </div>
+            <button
+              onClick={handleAddIncome}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition-colors duration-200 flex items-center gap-2"
+            >
+              <Plus size={16} />
+              Add Income
+            </button>
           </div>
+        </div>
 
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
-              <FormField
-                label="Description"
-                name="description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="e.g., Salary, Rental income"
-                required
-                icon="📝"
-              />
-              
-              <FormField
-                label="Family Member"
-                name="family_member_id"
-                value={formData.family_member_id || ''}
-                onChange={(e) => setFormData({ ...formData, family_member_id: e.target.value ? parseInt(e.target.value) : null })}
-                icon="👤"
-                options={[
-                  { value: '', label: 'Client (Household)' },
-                  ...familyMembers.map((member: FamilyMember) => ({
-                    value: member.id.toString(),
-                    label: `${member.first_name} ${member.last_name}`
-                  }))
-                ]}
-              />
+
+        <div className="p-6">
+          {incomeStreams.length === 0 ? (
+            <div className="text-center py-12">
+              <div className="text-gray-400 text-6xl mb-4">💰</div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Income Streams</h3>
+              <p className="text-gray-500 mb-4">Add your first income stream to get started</p>
+              <button
+                onClick={handleAddIncome}
+                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition-colors duration-200"
+              >
+                Add Income Stream
+              </button>
             </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
-              <FormField
-                label="Income Type"
-                name="income_type"
-                value={formData.income_type}
-                onChange={(e) => setFormData({ ...formData, income_type: e.target.value })}
-                icon="💼"
-                options={[
-                  { value: 'employment', label: 'Employment' },
-                  { value: 'investment', label: 'Investment' },
-                  { value: 'pension', label: 'Pension' },
-                  { value: 'business', label: 'Business' },
-                  { value: 'rental', label: 'Rental' },
-                  { value: 'other', label: 'Other' }
-                ]}
-              />
-              
-              <FormField
-                label="Frequency"
-                name="frequency"
-                value={formData.frequency}
-                onChange={(e) => setFormData({ ...formData, frequency: e.target.value })}
-                icon="🔄"
-                options={[
-                  { value: 'weekly', label: 'Weekly' },
-                  { value: 'fortnightly', label: 'Fortnightly' },
-                  { value: 'monthly', label: 'Monthly' },
-                  { value: 'quarterly', label: 'Quarterly' },
-                  { value: 'annually', label: 'Annually' }
-                ]}
-              />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '32px', marginBottom: '32px' }}>
-              <FormField
-                label="Current Amount"
-                name="current_amount"
-                type="number"
-                value={formData.current_amount}
-                onChange={(e) => setFormData({ ...formData, current_amount: parseFloat(e.target.value) || 0 })}
-                min="0"
-                required
-                icon="💵"
-                helpText="Amount in current period"
-              />
-              
-              <FormField
-                label="Future Amount"
-                name="future_amount"
-                type="number"
-                value={formData.future_amount || ''}
-                onChange={(e) => setFormData({ ...formData, future_amount: e.target.value ? parseFloat(e.target.value) : null })}
-                min="0"
-                placeholder="Optional"
-                icon="📈"
-                helpText="Expected future amount"
-              />
-              
-              <FormField
-                label="Retired Amount"
-                name="retired_amount"
-                type="number"
-                value={formData.retired_amount || ''}
-                onChange={(e) => setFormData({ ...formData, retired_amount: e.target.value ? parseFloat(e.target.value) : null })}
-                min="0"
-                placeholder="Optional"
-                icon="🏖️"
-                helpText="Amount in retirement"
-              />
-            </div>
-
-            <div style={{
-              backgroundColor: '#f8fafc',
-              borderRadius: '16px',
-              padding: '24px',
-              border: '2px solid #e2e8f0',
-              marginBottom: '32px'
-            }}>
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                padding: '12px 16px',
-                backgroundColor: 'white',
-                borderRadius: '12px',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                border: formData.inflation_adjusted === 'yes' ? '2px solid #3b82f6' : '2px solid #e5e7eb'
-              }}>
-                <input
-                  type="checkbox"
-                  checked={formData.inflation_adjusted === 'yes'}
-                  onChange={(e) => setFormData({ ...formData, inflation_adjusted: e.target.checked ? 'yes' : 'no' })}
-                  style={{
-                    marginRight: '12px',
-                    width: '18px',
-                    height: '18px',
-                    cursor: 'pointer'
-                  }}
-                />
+          ) : (
+            <div className="space-y-6">
+              {/* Household Income */}
+              {groupedIncomeStreams['household'] && (
                 <div>
-                  <div style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937' }}>
-                    Adjust for inflation
-                  </div>
-                  <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>
-                    Automatically increase amounts based on inflation rate
+                  <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-between">
+                    <span>🏠 Household Income</span>
+                    <span className="text-green-600">{formatCurrency(groupedIncomeStreams['household'].total)} p.a.</span>
+                  </h4>
+                  <div className="space-y-3">
+                    {groupedIncomeStreams['household'].streams.map((stream: IncomeStream) => (
+                      <IncomeStreamCard 
+                        key={stream.id} 
+                        stream={stream} 
+                        onEdit={handleEdit} 
+                        onDelete={handleDelete} 
+                        onView={(stream: IncomeStream) => {
+                          setSelectedIncome(stream);
+                          setIsEditing(false);
+                          setShowDetailModal(true);
+                        }} 
+                      />
+                    ))}
                   </div>
                 </div>
-              </label>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px' }}>
-              <button
-                type="button"
-                onClick={handleCancel}
-                style={{
-                  padding: '12px 24px',
-                  border: '2px solid #e5e7eb',
-                  borderRadius: '12px',
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  color: '#6b7280',
-                  backgroundColor: 'white',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#d1d5db';
-                  e.currentTarget.style.backgroundColor = '#f9fafb';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = '#e5e7eb';
-                  e.currentTarget.style.backgroundColor = 'white';
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={createMutation.isPending || updateMutation.isPending}
-                style={{
-                  padding: '12px 32px',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  color: 'white',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-                  cursor: createMutation.isPending || updateMutation.isPending ? 'not-allowed' : 'pointer',
-                  opacity: createMutation.isPending || updateMutation.isPending ? 0.7 : 1,
-                  transition: 'all 0.3s ease',
-                  boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
-                }}
-                onMouseEnter={(e) => {
-                  if (!createMutation.isPending && !updateMutation.isPending) {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(59, 130, 246, 0.4)';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
-                }}
-              >
-                {createMutation.isPending || updateMutation.isPending ? 'Saving...' : (editingId ? 'Update' : 'Add')} Income
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', fontSize: '14px' }}>
-          <thead>
-            <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
-              <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151' }}>Description</th>
-              <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151' }}>Owner</th>
-              <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151' }}>Type</th>
-              <th style={{ padding: '12px', textAlign: 'left', fontWeight: '600', color: '#374151' }}>Frequency</th>
-              <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Current</th>
-              <th style={{ padding: '12px', textAlign: 'right', fontWeight: '600', color: '#374151' }}>Annual</th>
-              <th style={{ padding: '12px', textAlign: 'center', fontWeight: '600', color: '#374151' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {incomeStreams.map((stream: IncomeStream) => (
-              <tr key={stream.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                <td style={{ padding: '12px', fontWeight: '500' }}>
-                  {stream.description}
-                  {stream.inflation_adjusted === 'yes' && (
-                    <span style={{ 
-                      marginLeft: '8px', 
-                      fontSize: '12px', 
-                      color: '#6b7280',
-                      backgroundColor: '#e5e7eb',
-                      padding: '2px 6px',
-                      borderRadius: '4px'
-                    }}>
-                      +CPI
-                    </span>
-                  )}
-                </td>
-                <td style={{ padding: '12px' }}>
-                  {stream.family_member 
-                    ? `${stream.family_member.first_name} ${stream.family_member.last_name}`
-                    : 'Household'
-                  }
-                </td>
-                <td style={{ padding: '12px', textTransform: 'capitalize' }}>
-                  {stream.income_type}
-                </td>
-                <td style={{ padding: '12px', textTransform: 'capitalize' }}>
-                  {stream.frequency}
-                </td>
-                <td style={{ padding: '12px', textAlign: 'right', fontWeight: '500' }}>
-                  {formatCurrency(stream.current_amount)}
-                </td>
-                <td style={{ padding: '12px', textAlign: 'right', fontWeight: '500', color: '#059669' }}>
-                  {formatCurrency(getAnnualAmount(stream.current_amount, stream.frequency))}
-                </td>
-                <td style={{ padding: '12px', textAlign: 'center' }}>
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
-                    <button
-                      onClick={() => handleEdit(stream)}
-                      style={{
-                        color: '#3b82f6',
-                        backgroundColor: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontSize: '16px',
-                        padding: '4px'
-                      }}
-                      title="Edit income stream"
-                    >
-                      ✏️
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (confirm('Are you sure you want to delete this income stream?')) {
-                          deleteMutation.mutate(stream.id);
-                        }
-                      }}
-                      disabled={deleteMutation.isPending}
-                      style={{
-                        color: '#dc2626',
-                        backgroundColor: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontSize: '16px',
-                        padding: '4px'
-                      }}
-                      title="Delete income stream"
-                    >
-                      🗑️
-                    </button>
+              )}
+              
+              {/* Family Member Income */}
+              {Object.entries(groupedIncomeStreams)
+                .filter(([key]) => key !== 'household')
+                .map(([memberId, group]: [string, any]) => (
+                  <div key={memberId}>
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-between">
+                      <span>👤 {group.member ? `${group.member.first_name} ${group.member.last_name}` : 'Unknown Member'}</span>
+                      <span className="text-green-600">{formatCurrency(group.total)} p.a.</span>
+                    </h4>
+                    <div className="space-y-3">
+                      {group.streams.map((stream: IncomeStream) => (
+                        <IncomeStreamCard 
+                          key={stream.id} 
+                          stream={stream} 
+                          onEdit={handleEdit} 
+                          onDelete={handleDelete} 
+                          onView={(stream: IncomeStream) => {
+                            setSelectedIncome(stream);
+                            setIsEditing(false);
+                            setShowDetailModal(true);
+                          }} 
+                        />
+                      ))}
+                    </div>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {incomeStreams.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '40px', color: '#6b7280' }}>
-            No income streams added yet. Click "Add Income" to get started.
+                ))
+              }
+            </div>
+          )}
+        </div>
+
+        {incomeStreams.length > 0 && (
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 p-4 border-t border-gray-100">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="text-center">
+                <div className="text-xs font-medium text-gray-600 mb-1">Employment</div>
+                <div className="text-lg font-bold text-gray-900">
+                  {formatCurrency(
+                    incomeStreams
+                      .filter((s: IncomeStream) => s.income_type === 'employment')
+                      .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
+                  )}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs font-medium text-gray-600 mb-1">Investment</div>
+                <div className="text-lg font-bold text-gray-900">
+                  {formatCurrency(
+                    incomeStreams
+                      .filter((s: IncomeStream) => s.income_type === 'investment')
+                      .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
+                  )}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs font-medium text-gray-600 mb-1">Other</div>
+                <div className="text-lg font-bold text-gray-900">
+                  {formatCurrency(
+                    incomeStreams
+                      .filter((s: IncomeStream) => !['employment', 'investment'].includes(s.income_type))
+                      .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
+                  )}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs font-medium text-gray-600 mb-1">Total Annual</div>
+                <div className="text-lg font-bold text-green-600">
+                  {formatCurrency(totalAnnualIncome)}
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>
-
-      {incomeStreams.length > 0 && (
-        <div style={{ 
-          marginTop: '20px', 
-          padding: '16px', 
-          backgroundColor: '#f9fafb', 
-          borderRadius: '8px',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '16px'
-        }}>
-          <div>
-            <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Employment Income</div>
-            <div style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937' }}>
-              {formatCurrency(
-                incomeStreams
-                  .filter((s: IncomeStream) => s.income_type === 'employment')
-                  .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
-              )}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Investment Income</div>
-            <div style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937' }}>
-              {formatCurrency(
-                incomeStreams
-                  .filter((s: IncomeStream) => s.income_type === 'investment')
-                  .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
-              )}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Other Income</div>
-            <div style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937' }}>
-              {formatCurrency(
-                incomeStreams
-                  .filter((s: IncomeStream) => !['employment', 'investment'].includes(s.income_type))
-                  .reduce((sum, s) => sum + getAnnualAmount(s.current_amount, s.frequency), 0)
-              )}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Total Annual Income</div>
-            <div style={{ fontSize: '18px', fontWeight: '700', color: '#059669' }}>
-              {formatCurrency(totalAnnualIncome)}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      
+      <IncomeDetailModal
+        isOpen={showDetailModal}
+        onClose={() => {
+          setShowDetailModal(false);
+          setSelectedIncome(null);
+          setIsEditing(false);
+        }}
+        income={selectedIncome}
+        clientId={clientId}
+        onSave={handleSaveIncome}
+      />
+    </>
   );
 }

@@ -10,6 +10,7 @@ import LumpSums from '../components/LumpSums';
 import RecurringExpenses from '../components/RecurringExpenses';
 import KiwiSaverAccounts from '../components/KiwiSaverAccounts';
 import RiskAssessmentHistory from '../components/RiskAssessmentHistory';
+import MortgagePlanner from '../components/MortgagePlanner';
 
 interface TabProps {
   activeTab: string;
@@ -23,6 +24,7 @@ const TabNavigation = ({ activeTab, setActiveTab }: TabProps) => {
     { id: 'risk', label: 'Risk', icon: '⚖️', description: 'Risk assessments' },
     { id: 'income', label: 'Income', icon: '📈', description: 'Revenue streams' },
     { id: 'expenses', label: 'Expenses', icon: '📊', description: 'Spending & costs' },
+    { id: 'mortgage', label: 'Mortgages', icon: '🏠', description: 'Property loans' },
     { id: 'lumpsum', label: 'Lump Sums', icon: '💰', description: 'One-off payments' },
     { id: 'recurring', label: 'Recurring', icon: '🔄', description: 'Future expenses' },
     { id: 'kiwisaver', label: 'KiwiSaver', icon: '🥝', description: 'Retirement savings' },
@@ -351,10 +353,10 @@ const PersonalDetailsTab = ({ client }: { client: any }) => {
 
 
 const FinancialSummaryCard = ({ client }: { client: any }) => {
-  // Fetch family members to get their annual_income
-  const { data: familyMembers = [] } = useQuery({
-    queryKey: ['family-members', client?.id],
-    queryFn: () => clientApi.getFamilyMembers(client.id).then(res => res.data),
+  // Fetch income streams to calculate total income
+  const { data: incomeStreams = [] } = useQuery({
+    queryKey: ['income-streams', client?.id],
+    queryFn: () => clientApi.getIncomeStreams(client.id).then(res => res.data),
     enabled: !!client?.id
   });
 
@@ -397,10 +399,9 @@ const FinancialSummaryCard = ({ client }: { client: any }) => {
     return amount * (multipliers[frequency] || 1);
   };
   
-  // Calculate total income from family members' annual_income
-  const totalIncome = familyMembers.reduce((sum: number, member: any) => {
-    const annualIncome = member.annual_income || 0;
-    return sum + annualIncome;
+  // Calculate total income from income streams
+  const totalIncome = incomeStreams.reduce((sum: number, stream: any) => {
+    return sum + getAnnualAmount(stream.current_amount || 0, stream.frequency || 'monthly');
   }, 0);
   
   const totalExpenses = expenseCategories.reduce((sum: number, expense: any) => 
@@ -641,6 +642,19 @@ export default function ClientProfile() {
               📊 Retirement Planner
             </Link>
             <Link
+              to={`/clients/${clientId}/investment-planner`}
+              className="btn btn-primary"
+              style={{ 
+                backgroundColor: '#7c3aed',
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              💼 Investment Planner
+            </Link>
+            <Link
               to={`/clients/${client.id}/risk-assessment`}
               className="btn"
               style={{ 
@@ -682,6 +696,7 @@ export default function ClientProfile() {
         {activeTab === 'risk' && <RiskAssessmentHistory clientId={clientId} familyMembers={familyMembers} />}
         {activeTab === 'income' && <IncomeStreams clientId={clientId} />}
         {activeTab === 'expenses' && <ExpenseManagement clientId={clientId} />}
+        {activeTab === 'mortgage' && <MortgagePlanner clientId={clientId} />}
         {activeTab === 'lumpsum' && <LumpSums clientId={clientId} />}
         {activeTab === 'recurring' && <RecurringExpenses clientId={clientId} />}
         {activeTab === 'kiwisaver' && <KiwiSaverAccounts clientId={clientId} />}

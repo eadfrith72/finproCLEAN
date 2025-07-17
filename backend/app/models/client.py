@@ -66,6 +66,7 @@ class Client(BaseModel):
     risk_assessments = relationship("ClientRiskAssessment", back_populates="client", cascade="all, delete-orphan")
     documents = relationship("Document", back_populates="client", cascade="all, delete-orphan")
     lump_sums = relationship("LumpSum", back_populates="client", cascade="all, delete-orphan")
+    mortgages = relationship("Mortgage", back_populates="client", cascade="all, delete-orphan")
     
     @property
     def full_name(self):
@@ -107,7 +108,7 @@ class FamilyMember(BaseModel):
     employment_status = Column(Enum(EmploymentStatusEnum))
     occupation = Column(String(200))
     employer = Column(String(200))
-    annual_income = Column(Integer, default=0)
+    # annual_income removed - use income_streams instead for comprehensive income tracking
     
     # Investment and Risk
     initial_risk_profile = Column(Enum(RiskProfileEnum), default=RiskProfileEnum.BALANCED)

@@ -438,6 +438,30 @@ def delete_model_portfolio(
     if not portfolio:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     
+    # Check if this model portfolio is being used by any client portfolios
+    from app.models.investments import ClientPortfolio
+    in_use_count = db.query(ClientPortfolio).filter(
+        ClientPortfolio.model_portfolio_id == portfolio_id
+    ).count()
+    
+    if in_use_count > 0:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Cannot delete this model portfolio. It is currently being used by {in_use_count} client portfolio{'s' if in_use_count > 1 else ''}. Please remove it from all client portfolios before deleting."
+        )
+    
+    # Check if this model portfolio is referenced in any recommendations
+    from app.models.investments import ClientPortfolioRecommendation
+    recommendation_count = db.query(ClientPortfolioRecommendation).filter(
+        ClientPortfolioRecommendation.model_portfolio_id == portfolio_id
+    ).count()
+    
+    if recommendation_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete this model portfolio. It has been used in {recommendation_count} client recommendation{'s' if recommendation_count > 1 else ''}."
+        )
+    
     db.delete(portfolio)
     db.commit()
     

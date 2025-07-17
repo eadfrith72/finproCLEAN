@@ -153,6 +153,7 @@ const CurrentPortfolioPanel: React.FC<CurrentPortfolioPanelProps> = ({
             <Plus className="mr-2" size={16} />
             Add Investment
           </button>
+          {/* Set Total Value button hidden for now
           <button
             onClick={() => {
               const total = prompt('Enter total portfolio value:');
@@ -164,6 +165,7 @@ const CurrentPortfolioPanel: React.FC<CurrentPortfolioPanelProps> = ({
           >
             Set Total Value
           </button>
+          */}
         </div>
 
         {/* Investment Holdings Table */}

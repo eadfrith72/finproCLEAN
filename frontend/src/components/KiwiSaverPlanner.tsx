@@ -15,7 +15,6 @@ export interface MemberInfo {
   id: number;
   first_name: string;
   last_name: string;
-  annual_income: number;
   kiwisaver_member: boolean;
   kiwisaver_contribution_rate: number;
   date_of_birth: string;
@@ -68,9 +67,34 @@ interface ProjectionData {
     low_values: number[];
     own_contributions: number[];
   };
+  post_retirement_analysis?: {
+    years_funds_last: number;
+    funds_last_until_age: number;
+    shortfall_years: number;
+    life_expectancy: number;
+    years_in_retirement: number;
+    fund_sufficient: boolean;
+    fund_depletion_data: Array<{
+      age: number;
+      year_in_retirement: number;
+      annual_spending: number;
+      remaining_balance: number;
+    }>;
+    sustainable_spending: {
+      annual_amount: number;
+      weekly_amount: number;
+      monthly_amount: number;
+      calculation_method: string;
+      years_in_retirement: number;
+      inflation_rate: number;
+    };
+  };
 }
 
-const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
+const KiwiSaverChart = ({ data, postRetirementData }: { 
+  data: ProjectionData['chart_data'],
+  postRetirementData?: ProjectionData['post_retirement_analysis']
+}) => {
   // Check if data exists and has required properties
   if (!data || !data.labels || !data.target_values || !data.low_values || !data.own_contributions) {
     return (
@@ -95,7 +119,35 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
   const safeLowValues = data.low_values?.filter(v => typeof v === 'number' && !isNaN(v)) || [];
   const safeOwnContributions = data.own_contributions?.filter(v => typeof v === 'number' && !isNaN(v)) || [];
   
-  const allValues = [...safeTargetValues, ...safeLowValues, ...safeOwnContributions];
+  // Combine accumulation phase with post-retirement depletion phase
+  let allLabels = [...(data.labels || [])];
+  let allTargetValues = [...safeTargetValues];
+  let allLowValues = [...safeLowValues];
+  let postRetirementValues: number[] = [];
+  
+  if (postRetirementData && postRetirementData.fund_depletion_data.length > 0) {
+    // Get the final value from accumulation phase
+    const finalTargetValue = safeTargetValues[safeTargetValues.length - 1] || 0;
+    
+    // Add post-retirement depletion data
+    const retirementAges = postRetirementData.fund_depletion_data.map(d => d.age);
+    const retirementBalances = postRetirementData.fund_depletion_data.map(d => d.remaining_balance);
+    
+    // Extend the chart with post-retirement data
+    allLabels = [...allLabels, ...retirementAges];
+    // For target values, use the final accumulation value as starting point, then show depletion
+    allTargetValues = [...allTargetValues, ...retirementBalances];
+    // For low values, extend with the same pattern but scaled down proportionally if final values differ
+    const finalLowValue = safeLowValues[safeLowValues.length - 1] || 0;
+    const scalingFactor = finalLowValue > 0 && finalTargetValue > 0 ? finalLowValue / finalTargetValue : 0.7;
+    const scaledRetirementBalances = retirementBalances.map(balance => balance * scalingFactor);
+    allLowValues = [...allLowValues, ...scaledRetirementBalances];
+    
+    // Create post-retirement line (target scenario depletion)
+    postRetirementValues = retirementBalances;
+  }
+  
+  const allValues = [...allTargetValues, ...allLowValues, ...safeOwnContributions];
   const maxValue = allValues.length > 0 ? Math.max(...allValues) : 1000; // fallback to 1000 if no valid values
   const safeMaxValue = maxValue > 0 ? maxValue : 1000; // ensure positive non-zero value
   
@@ -103,15 +155,17 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
   const chartHeight = 400;
   const padding = 60;
   
-  const createPath = (values: number[]) => {
+  const createPath = (values: number[], useFullScale: boolean = true) => {
     if (!values || values.length === 0) return '';
+    
+    const scaleLength = useFullScale ? allLabels.length : values.length;
     
     const points = values.map((value, index) => {
       // Ensure we have valid numbers
       const safeValue = typeof value === 'number' && !isNaN(value) ? value : 0;
       const safeIndex = typeof index === 'number' && !isNaN(index) ? index : 0;
       
-      const x = padding + (safeIndex / Math.max(values.length - 1, 1)) * (chartWidth - 2 * padding);
+      const x = padding + (safeIndex / Math.max(scaleLength - 1, 1)) * (chartWidth - 2 * padding);
       const y = chartHeight - padding - (safeValue / safeMaxValue) * (chartHeight - 2 * padding);
       
       // Ensure coordinates are valid numbers
@@ -123,6 +177,16 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
     
     return `M ${points.join(' L ')}`;
   };
+
+  // Find the retirement age to add a visual marker
+  const retirementStartIndex = postRetirementData ? 
+    allLabels.findIndex(age => age === postRetirementData.fund_depletion_data[0]?.age) : -1;
+  
+  // Own contributions should only show during accumulation phase (original data length)
+  // When post-retirement data exists, stop own contributions at end of accumulation
+  const ownContributionsToRetirement = postRetirementData 
+    ? data.own_contributions || []  // Use original data only (doesn't extend into retirement)
+    : data.own_contributions || []; // No post-retirement data, show all original data
 
   return (
     <div style={{
@@ -167,29 +231,57 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
             );
           })}
           
-          {/* Target returns line */}
+          {/* Target returns line (accumulation + retirement) */}
           <path
-            d={createPath(data.target_values || [])}
+            d={createPath(allTargetValues, true)}
             fill="none"
             stroke="#3b82f6"
             strokeWidth="3"
           />
           
-          {/* Low returns line */}
+          {/* Low returns line (accumulation + retirement) */}
           <path
-            d={createPath(data.low_values || [])}
+            d={createPath(allLowValues, true)}
             fill="none"
             stroke="#ef4444"
             strokeWidth="3"
           />
           
-          {/* Own contributions line */}
+          {/* Own contributions line (accumulation phase only - stops at retirement) */}
           <path
-            d={createPath(data.own_contributions || [])}
+            d={createPath(ownContributionsToRetirement, true)}
             fill="none"
             stroke="#f59e0b"
             strokeWidth="3"
           />
+          
+          
+          {/* Retirement age marker */}
+          {retirementStartIndex > 0 && (
+            <line
+              x1={padding + (retirementStartIndex / Math.max(allLabels.length - 1, 1)) * (chartWidth - 2 * padding)}
+              y1={padding}
+              x2={padding + (retirementStartIndex / Math.max(allLabels.length - 1, 1)) * (chartWidth - 2 * padding)}
+              y2={chartHeight - padding}
+              stroke="#94a3b8"
+              strokeWidth="2"
+              strokeDasharray="3,3"
+            />
+          )}
+          
+          {/* Retirement age label */}
+          {retirementStartIndex > 0 && (
+            <text
+              x={padding + (retirementStartIndex / Math.max(allLabels.length - 1, 1)) * (chartWidth - 2 * padding)}
+              y={padding - 10}
+              textAnchor="middle"
+              fontSize="12"
+              fill="#64748b"
+              fontWeight="600"
+            >
+              Retirement
+            </text>
+          )}
           
           {/* Y-axis labels */}
           {[0, 0.2, 0.4, 0.6, 0.8, 1.0].map((ratio) => {
@@ -210,25 +302,27 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
           })}
           
           {/* X-axis labels */}
-          {(data.labels || []).filter((_, index) => 
+          {allLabels.filter((_, index) => 
             index === 0 || 
-            index === Math.floor((data.labels?.length || 1) / 4) ||
-            index === Math.floor((data.labels?.length || 1) / 2) ||
-            index === Math.floor(3 * (data.labels?.length || 1) / 4) ||
-            index === (data.labels?.length || 1) - 1
+            index === Math.floor(allLabels.length / 4) ||
+            index === Math.floor(allLabels.length / 2) ||
+            index === Math.floor(3 * allLabels.length / 4) ||
+            index === allLabels.length - 1 ||
+            (retirementStartIndex > 0 && index === retirementStartIndex)
           ).map((age) => {
-            const originalIndex = (data.labels || []).indexOf(age);
-            const safeLabelsLength = Math.max((data.labels?.length || 1), 1);
+            const originalIndex = allLabels.indexOf(age);
+            const safeLabelsLength = Math.max(allLabels.length, 1);
             const x = padding + (originalIndex / (safeLabelsLength - 1)) * (chartWidth - 2 * padding);
             const safeX = isNaN(x) ? padding : x;
             return (
               <text
-                key={age}
+                key={`${age}-${originalIndex}`}
                 x={safeX}
                 y={chartHeight - padding + 20}
                 textAnchor="middle"
                 fontSize="12"
                 fill="#6b7280"
+                fontWeight={retirementStartIndex > 0 && originalIndex === retirementStartIndex ? "600" : "normal"}
               >
                 Age {age}
               </text>
@@ -243,7 +337,8 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
         justifyContent: 'center',
         gap: '24px',
         marginTop: '20px',
-        fontSize: '14px'
+        fontSize: '14px',
+        flexWrap: 'wrap'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{
@@ -274,6 +369,331 @@ const KiwiSaverChart = ({ data }: { data: ProjectionData['chart_data'] }) => {
   );
 };
 
+const PostRetirementAnalysis = ({ data, formatCurrency }: { 
+  data: ProjectionData['post_retirement_analysis'], 
+  formatCurrency: (amount: number) => string 
+}) => {
+  if (!data) return null;
+
+  const { years_funds_last, funds_last_until_age, shortfall_years, life_expectancy, fund_sufficient, fund_depletion_data, sustainable_spending } = data;
+
+  return (
+    <div style={{
+      backgroundColor: 'white',
+      borderRadius: '16px',
+      padding: '24px',
+      boxShadow: '0 4px 24px rgba(0, 0, 0, 0.06)',
+      border: '1px solid #f1f5f9'
+    }}>
+      <h3 style={{
+        fontSize: '18px',
+        fontWeight: '600',
+        marginBottom: '20px',
+        color: '#1f2937',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px'
+      }}>
+        🏖️ Post-Retirement Fund Analysis
+      </h3>
+
+      {/* Sustainable Spending Highlight */}
+      {sustainable_spending && (
+        <div style={{
+          backgroundColor: '#f0fdf4',
+          borderRadius: '16px',
+          padding: '24px',
+          border: '2px solid #22c55e',
+          marginBottom: '24px',
+          textAlign: 'center'
+        }}>
+          <div style={{ marginBottom: '16px' }}>
+            <span style={{ fontSize: '32px', marginBottom: '8px', display: 'block' }}>💰</span>
+            <h4 style={{ 
+              fontSize: '20px', 
+              fontWeight: '700', 
+              color: '#166534',
+              marginBottom: '8px' 
+            }}>
+              Sustainable Weekly Spending
+            </h4>
+            <p style={{ 
+              fontSize: '14px', 
+              color: '#166534',
+              marginBottom: '16px' 
+            }}>
+              Maximum amount you can spend each week until age {life_expectancy}
+            </p>
+          </div>
+          
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: '16px',
+            marginBottom: '16px'
+          }}>
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              padding: '16px',
+              border: '1px solid #bbf7d0'
+            }}>
+              <h5 style={{ fontSize: '12px', color: '#166534', marginBottom: '4px', fontWeight: '600' }}>
+                Per Week
+              </h5>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#15803d', margin: 0 }}>
+                {formatCurrency(sustainable_spending.weekly_amount)}
+              </p>
+            </div>
+            
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              padding: '16px',
+              border: '1px solid #bbf7d0'
+            }}>
+              <h5 style={{ fontSize: '12px', color: '#166534', marginBottom: '4px', fontWeight: '600' }}>
+                Per Month
+              </h5>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#15803d', margin: 0 }}>
+                {formatCurrency(sustainable_spending.monthly_amount)}
+              </p>
+            </div>
+            
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              padding: '16px',
+              border: '1px solid #bbf7d0'
+            }}>
+              <h5 style={{ fontSize: '12px', color: '#166534', marginBottom: '4px', fontWeight: '600' }}>
+                Per Year
+              </h5>
+              <p style={{ fontSize: '24px', fontWeight: '700', color: '#15803d', margin: 0 }}>
+                {formatCurrency(sustainable_spending.annual_amount)}
+              </p>
+            </div>
+          </div>
+          
+          <p style={{ 
+            fontSize: '12px', 
+            color: '#166534',
+            fontStyle: 'italic',
+            margin: 0
+          }}>
+            * Amounts adjusted for {sustainable_spending.inflation_rate}% annual inflation
+          </p>
+        </div>
+      )}
+
+      {/* Summary Cards */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        gap: '16px',
+        marginBottom: '24px'
+      }}>
+        <div style={{
+          backgroundColor: fund_sufficient ? '#ecfdf5' : '#fef2f2',
+          borderRadius: '12px',
+          padding: '20px',
+          border: `1px solid ${fund_sufficient ? '#d1fae5' : '#fed7d7'}`,
+          textAlign: 'center'
+        }}>
+          <h4 style={{ 
+            fontSize: '14px', 
+            color: fund_sufficient ? '#065f46' : '#991b1b', 
+            marginBottom: '8px',
+            fontWeight: '600'
+          }}>
+            Fund Duration
+          </h4>
+          <p style={{ 
+            fontSize: '20px', 
+            fontWeight: '700', 
+            color: fund_sufficient ? '#059669' : '#dc2626',
+            marginBottom: '4px'
+          }}>
+            {years_funds_last} years
+          </p>
+          <p style={{ 
+            fontSize: '12px', 
+            color: fund_sufficient ? '#065f46' : '#991b1b' 
+          }}>
+            Until age {funds_last_until_age}
+          </p>
+        </div>
+
+        <div style={{
+          backgroundColor: fund_sufficient ? '#ecfdf5' : '#fef2f2',
+          borderRadius: '12px',
+          padding: '20px',
+          border: `1px solid ${fund_sufficient ? '#d1fae5' : '#fed7d7'}`,
+          textAlign: 'center'
+        }}>
+          <h4 style={{ 
+            fontSize: '14px', 
+            color: fund_sufficient ? '#065f46' : '#991b1b', 
+            marginBottom: '8px',
+            fontWeight: '600'
+          }}>
+            {fund_sufficient ? 'Fully Funded' : 'Shortfall'}
+          </h4>
+          <p style={{ 
+            fontSize: '20px', 
+            fontWeight: '700', 
+            color: fund_sufficient ? '#059669' : '#dc2626',
+            marginBottom: '4px'
+          }}>
+            {fund_sufficient ? '✅ Yes' : `${shortfall_years} years`}
+          </p>
+          <p style={{ 
+            fontSize: '12px', 
+            color: fund_sufficient ? '#065f46' : '#991b1b' 
+          }}>
+            {fund_sufficient ? 'Funds last until life expectancy' : `Gap to age ${life_expectancy}`}
+          </p>
+        </div>
+
+        <div style={{
+          backgroundColor: '#f0f9ff',
+          borderRadius: '12px',
+          padding: '20px',
+          border: '1px solid #e0f2fe',
+          textAlign: 'center'
+        }}>
+          <h4 style={{ 
+            fontSize: '14px', 
+            color: '#0c4a6e', 
+            marginBottom: '8px',
+            fontWeight: '600'
+          }}>
+            Life Expectancy
+          </h4>
+          <p style={{ 
+            fontSize: '20px', 
+            fontWeight: '700', 
+            color: '#0284c7',
+            marginBottom: '4px'
+          }}>
+            Age {life_expectancy}
+          </p>
+          <p style={{ 
+            fontSize: '12px', 
+            color: '#0c4a6e' 
+          }}>
+            Target planning age
+          </p>
+        </div>
+      </div>
+
+      {/* Warning Message for Insufficient Funds */}
+      {!fund_sufficient && (
+        <div style={{
+          backgroundColor: '#fef2f2',
+          border: '1px solid #fecaca',
+          borderRadius: '8px',
+          padding: '16px',
+          marginBottom: '24px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <span style={{ fontSize: '20px' }}>⚠️</span>
+            <h4 style={{ fontSize: '16px', fontWeight: '600', color: '#991b1b', margin: 0 }}>
+              Funding Shortfall Detected
+            </h4>
+          </div>
+          <p style={{ fontSize: '14px', color: '#991b1b', margin: 0 }}>
+            Your KiwiSaver funds are projected to run out {shortfall_years} years before your life expectancy. 
+            Consider increasing contributions, reducing retirement spending, or working longer to close this gap.
+          </p>
+        </div>
+      )}
+
+      {/* Fund Depletion Timeline */}
+      <div>
+        <h4 style={{
+          fontSize: '16px',
+          fontWeight: '600',
+          marginBottom: '16px',
+          color: '#1f2937'
+        }}>
+          Year-by-Year Fund Depletion
+        </h4>
+        
+        <div style={{ 
+          maxHeight: '300px', 
+          overflowY: 'auto',
+          border: '1px solid #e5e7eb',
+          borderRadius: '8px'
+        }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ backgroundColor: '#f9fafb', position: 'sticky', top: 0 }}>
+              <tr>
+                <th style={{ padding: '12px', textAlign: 'left', fontSize: '14px', fontWeight: '600', color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                  Age
+                </th>
+                <th style={{ padding: '12px', textAlign: 'right', fontSize: '14px', fontWeight: '600', color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                  Annual Spending
+                </th>
+                <th style={{ padding: '12px', textAlign: 'right', fontSize: '14px', fontWeight: '600', color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                  Remaining Balance
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {fund_depletion_data.slice(0, 15).map((row, index) => (
+                <tr key={index} style={{ 
+                  backgroundColor: row.remaining_balance <= 0 ? '#fef2f2' : index % 2 === 0 ? '#f9fafb' : 'white'
+                }}>
+                  <td style={{ 
+                    padding: '10px 12px', 
+                    fontSize: '14px', 
+                    color: row.remaining_balance <= 0 ? '#991b1b' : '#374151',
+                    borderBottom: '1px solid #f3f4f6'
+                  }}>
+                    {row.age}
+                  </td>
+                  <td style={{ 
+                    padding: '10px 12px', 
+                    textAlign: 'right', 
+                    fontSize: '14px', 
+                    color: '#374151',
+                    borderBottom: '1px solid #f3f4f6'
+                  }}>
+                    {formatCurrency(row.annual_spending)}
+                  </td>
+                  <td style={{ 
+                    padding: '10px 12px', 
+                    textAlign: 'right', 
+                    fontSize: '14px', 
+                    color: row.remaining_balance <= 0 ? '#991b1b' : '#374151',
+                    fontWeight: row.remaining_balance <= 0 ? '600' : 'normal',
+                    borderBottom: '1px solid #f3f4f6'
+                  }}>
+                    {row.remaining_balance <= 0 ? 'Depleted' : formatCurrency(row.remaining_balance)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        
+        {fund_depletion_data.length > 15 && (
+          <p style={{ 
+            fontSize: '12px', 
+            color: '#6b7280', 
+            textAlign: 'center', 
+            marginTop: '8px',
+            fontStyle: 'italic'
+          }}>
+            Showing first 15 years of retirement...
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Helper function to format number with commas for input display
 const formatNumberWithCommas = (value: number | string): string => {
   if (value === '') return '';
@@ -293,8 +713,8 @@ const parseFormattedNumber = (value: string): number => {
 };
 
 // Default form data structure - keep numeric values as strings for form inputs
-const getDefaultFormData = (member?: MemberInfo, defaultRiskProfile?: string) => ({
-  employment_income: formatNumberWithCommas(member?.annual_income || 0),
+const getDefaultFormData = (member?: MemberInfo, defaultRiskProfile?: string, employmentIncome?: number) => ({
+  employment_income: employmentIncome ? formatNumberWithCommas(employmentIncome) : '0',
   bonus_or_other_income: '0',
   marginal_tax_rate: '30',
   voluntary_savings: '0',
@@ -305,7 +725,10 @@ const getDefaultFormData = (member?: MemberInfo, defaultRiskProfile?: string) =>
   employed: member ? (member.employment_status === 'employed' || member.employment_status === 'self_employed') : true,
   contribution_rate: String(member?.kiwisaver_contribution_rate || 3),
   employer_contribution_rate: '3',
-  maturity_age: '65'
+  maturity_age: '65',
+  // Post-retirement spending analysis
+  post_retirement_spending: '50000',
+  life_expectancy: '85'
 });
 
 export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPlannerProps) {
@@ -321,7 +744,7 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
   
   // Simplified state
   const [selectedMember, setSelectedMember] = useState<MemberInfo | null>(null);
-  const [formData, setFormData] = useState(getDefaultFormData(undefined, riskProfiles?.[0]?.name));
+  const [formData, setFormData] = useState(() => getDefaultFormData(undefined, riskProfiles?.[0]?.name, 0));
   const [projectionData, setProjectionData] = useState<ProjectionData | null>(null);
   const [memberDataLoaded, setMemberDataLoaded] = useState(false);
   const [formModified, setFormModified] = useState(false);
@@ -339,6 +762,32 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
     queryKey: ['clients', clientId, 'family-members'],
     queryFn: () => clientApi.getFamilyMembers(clientId).then(res => res.data)
   });
+
+  // Fetch income streams to calculate employment income
+  const { data: incomeStreams = [] } = useQuery({
+    queryKey: ['income-streams', clientId],
+    queryFn: () => clientApi.getIncomeStreams(clientId).then(res => res.data),
+    enabled: !!clientId
+  });
+
+  // Helper function to calculate annual employment income for a family member
+  const calculateEmploymentIncome = (familyMemberId: number) => {
+    const memberIncomeStreams = incomeStreams.filter((stream: any) => 
+      stream.family_member_id === familyMemberId && stream.income_type === 'employment'
+    );
+
+    return memberIncomeStreams.reduce((total: number, stream: any) => {
+      const multipliers: Record<string, number> = {
+        weekly: 52,
+        fortnightly: 26,
+        monthly: 12,
+        quarterly: 4,
+        annually: 1
+      };
+      const annualAmount = stream.current_amount * (multipliers[stream.frequency] || 1);
+      return total + annualAmount;
+    }, 0);
+  };
 
   // Fetch KiwiSaver account for current member
   const { data: kiwiSaverAccount, refetch: refetchKiwiSaverAccount, isLoading: accountLoading } = useQuery({
@@ -455,12 +904,11 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
       if (kiwiSaverAccount) {
         console.log('Loading saved account data:', kiwiSaverAccount);
         console.log('Employment income from account:', kiwiSaverAccount.employment_income);
-        console.log('Annual income from member:', selectedMember.annual_income);
         
         // Use the risk profile as-is from the backend
         
-        // Start with defaults
-        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name);
+        // Calculate employment income from income streams
+        const calculatedEmploymentIncome = selectedMember ? calculateEmploymentIncome(selectedMember.id) : 0;
         
         // Check if employment_income exists in the saved account
         let employmentIncome: number;
@@ -468,9 +916,12 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
           console.log('Using saved custom employment_income:', kiwiSaverAccount.employment_income);
           employmentIncome = kiwiSaverAccount.employment_income;
         } else {
-          console.log('Using default annual_income:', selectedMember.annual_income);
-          employmentIncome = selectedMember.annual_income || 0;
+          console.log('No custom employment income, using calculated from income streams:', calculatedEmploymentIncome);
+          employmentIncome = calculatedEmploymentIncome;
         }
+
+        // Start with defaults including calculated employment income
+        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name, employmentIncome);
         
         // Map the old enum value to a risk profile name if needed
         let savedRiskProfile = '';
@@ -511,7 +962,9 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         setCurrentAccountId(kiwiSaverAccount.id || null);
       } else {
         console.log('No saved account data, using defaults');
-        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name);
+        // Calculate employment income from income streams
+        const calculatedEmploymentIncome = selectedMember ? calculateEmploymentIncome(selectedMember.id) : 0;
+        const baseData = getDefaultFormData(selectedMember, riskProfiles?.[0]?.name, calculatedEmploymentIncome);
         setFormData(baseData);
         setCurrentAccountId(null);
       }
@@ -523,13 +976,30 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
 
   // Effect to trigger initial calculation once data is loaded
   useEffect(() => {
-    if (memberDataLoaded && selectedMember) {
+    if (memberDataLoaded && selectedMember && incomeStreams.length >= 0) {
+      // Add a small delay to ensure income calculation has completed
       console.log('Data loaded, triggering initial calculation for member:', selectedMember.id);
-      performCalculation();
+      setTimeout(() => {
+        performCalculation();
+      }, 100);
     }
-  }, [memberDataLoaded, selectedMember?.id]); // performCalculation is stable, no need in deps
+  }, [memberDataLoaded, selectedMember?.id, incomeStreams]); // performCalculation is stable, no need in deps
 
-  // Effect 2: Auto-save on form changes (debounced)
+  // Effect 2: Update employment income when income streams change
+  useEffect(() => {
+    if (selectedMember && incomeStreams.length > 0 && !memberDataLoaded) {
+      // Only update if we haven't loaded saved data yet (to avoid overriding saved custom values)
+      const calculatedIncome = calculateEmploymentIncome(selectedMember.id);
+      if (calculatedIncome > 0) {
+        setFormData(prev => ({
+          ...prev,
+          employment_income: formatNumberWithCommas(calculatedIncome)
+        }));
+      }
+    }
+  }, [selectedMember?.id, incomeStreams, memberDataLoaded]);
+
+  // Effect 3: Auto-save on form changes (debounced)
   useEffect(() => {
     if (!memberDataLoaded || !selectedMember) return;
     
@@ -580,7 +1050,6 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
 
     // Include employment_income - backend will handle setting to null if it matches annual_income
     const employmentIncomeValue = parseFormattedNumber(data.employment_income);
-    const annualIncomeValue = member.annual_income || 0;
     
     console.log('Preparing account data:', {
       employmentIncome: employmentIncomeValue,
@@ -638,7 +1107,10 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
         contribution_rate: Number(formData.contribution_rate),
         employer_contribution_rate: formData.employed ? Number(formData.employer_contribution_rate) : 0,
         maturity_age: Number(formData.maturity_age),
-        already_in_kiwisaver: formData.already_in_kiwisaver
+        already_in_kiwisaver: formData.already_in_kiwisaver,
+        // Post-retirement analysis
+        post_retirement_spending: parseFormattedNumber(formData.post_retirement_spending),
+        life_expectancy: Number(formData.life_expectancy)
       }
     });
   };
@@ -928,34 +1400,8 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
                 onChange={(e) => handleFormattedNumberChange('employment_income', e.target.value)}
                 onBlur={() => handleFormattedNumberBlur('employment_income')}
                 icon="💼"
-                helpText={parseFormattedNumber(formData.employment_income) !== (selectedMember?.annual_income || 0) ? 
-                  `Custom value (default: $${(selectedMember?.annual_income || 0).toLocaleString()})` : 
-                  'Using default from family member profile'}
+                helpText="Enter the annual employment income"
               />
-              {parseFormattedNumber(formData.employment_income) !== (selectedMember?.annual_income || 0) && (
-                <button
-                  onClick={() => updateFormData({ employment_income: formatNumberWithCommas(selectedMember?.annual_income || 0) })}
-                  style={{
-                    marginTop: '8px',
-                    padding: '6px 12px',
-                    fontSize: '12px',
-                    color: '#3b82f6',
-                    backgroundColor: 'transparent',
-                    border: '1px solid #3b82f6',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease'
-                  }}
-                  onMouseOver={(e) => {
-                    e.currentTarget.style.backgroundColor = '#eff6ff';
-                  }}
-                  onMouseOut={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                  }}
-                >
-                  Reset to default
-                </button>
-              )}
             </div>
 
             <FormField
@@ -1031,6 +1477,34 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
               onChange={(e) => updateFormData({ maturity_age: e.target.value })}
               icon="🎂"
             />
+          </div>
+
+          {/* Post-Retirement Analysis Section */}
+          <div style={{ marginTop: '30px', padding: '20px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+            <h4 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              🏖️ Post-Retirement Analysis
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
+              <FormField
+                label="Annual Retirement Spending"
+                name="post_retirement_spending"
+                type="text"
+                value={formData.post_retirement_spending}
+                onChange={(e) => handleFormattedNumberChange('post_retirement_spending', e.target.value)}
+                onBlur={() => handleFormattedNumberBlur('post_retirement_spending')}
+                icon="💰"
+                helpText="How much you plan to spend annually in retirement"
+              />
+              <FormField
+                label="Life Expectancy"
+                name="life_expectancy"
+                type="number"
+                value={formData.life_expectancy}
+                onChange={(e) => updateFormData({ life_expectancy: e.target.value })}
+                icon="👴"
+                helpText="Expected age at end of life"
+              />
+            </div>
           </div>
 
           <div style={{ marginTop: '20px', display: 'flex', gap: '16px', alignItems: 'center' }}>
@@ -1114,7 +1588,18 @@ export default function KiwiSaverPlanner({ clientId: propClientId }: KiwiSaverPl
           </div>
 
           {/* Chart */}
-          <KiwiSaverChart data={projectionData.chart_data} />
+          <KiwiSaverChart 
+            data={projectionData.chart_data} 
+            postRetirementData={projectionData.post_retirement_analysis}
+          />
+          
+          {/* Post-Retirement Analysis */}
+          {projectionData.post_retirement_analysis && (
+            <PostRetirementAnalysis 
+              data={projectionData.post_retirement_analysis} 
+              formatCurrency={formatCurrency}
+            />
+          )}
           
           {/* Print Button */}
           <div style={{
