@@ -6,19 +6,16 @@ import FormField from './FormField';
 
 interface KiwiSaverAccount {
   id: number;
-  provider: string;
-  account_number: string;
+  provider_name: string;
+  scheme_name: string;
   current_balance: number;
   contribution_rate: number;
   employer_contribution_rate: number;
-  voluntary_contributions: number | null;
-  investment_fund: string;
+  voluntary_contributions: number;
+  employment_income: number | null;
   risk_profile: string;
-  start_date: string;
-  projected_balance_65: number | null;
-  fees_percentage: number;
-  is_active: boolean;
-  use_in_retirement_summary: boolean;
+  maturity_age: number;
+  already_in_kiwisaver: boolean;
   client_id: number;
   family_member_id: number | null;
   family_member?: {
@@ -58,17 +55,16 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState({
-    provider: '',
-    account_number: '',
+    provider_name: '',
+    scheme_name: '',
     current_balance: 0,
     contribution_rate: 3,
     employer_contribution_rate: 3,
-    voluntary_contributions: null as number | null,
-    investment_fund: '',
+    voluntary_contributions: 0,
+    employment_income: null as number | null,
     risk_profile: 'balanced',
-    fees_percentage: 1.0,
-    is_active: true,
-    use_in_retirement_summary: true,
+    maturity_age: 65,
+    already_in_kiwisaver: true,
     family_member_id: null as number | null
   });
 
@@ -152,17 +148,16 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
 
   const handleEdit = (account: KiwiSaverAccount) => {
     setFormData({
-      provider: account.provider,
-      account_number: account.account_number,
+      provider_name: account.provider_name,
+      scheme_name: account.scheme_name,
       current_balance: account.current_balance,
       contribution_rate: account.contribution_rate,
       employer_contribution_rate: account.employer_contribution_rate,
       voluntary_contributions: account.voluntary_contributions,
-      investment_fund: account.investment_fund,
+      employment_income: account.employment_income,
       risk_profile: account.risk_profile,
-      fees_percentage: account.fees_percentage,
-      is_active: account.is_active,
-      use_in_retirement_summary: account.use_in_retirement_summary,
+      maturity_age: account.maturity_age,
+      already_in_kiwisaver: account.already_in_kiwisaver,
       family_member_id: account.family_member_id
     });
     setEditingId(account.id);
@@ -175,17 +170,16 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
 
   const resetForm = () => {
     setFormData({
-      provider: '',
-      account_number: '',
+      provider_name: '',
+      scheme_name: '',
       current_balance: 0,
       contribution_rate: 3,
       employer_contribution_rate: 3,
-      voluntary_contributions: null,
-      investment_fund: '',
+      voluntary_contributions: 0,
+      employment_income: null,
       risk_profile: 'balanced',
-      fees_percentage: 1.0,
-      is_active: true,
-      use_in_retirement_summary: true,
+      maturity_age: 65,
+      already_in_kiwisaver: true,
       family_member_id: null
     });
     setIsAdding(false);
@@ -217,12 +211,12 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
 
   // Calculate total balance
   const totalBalance = accounts.reduce((sum: number, account: KiwiSaverAccount) => 
-    sum + (account.is_active ? account.current_balance : 0), 0
+    sum + account.current_balance, 0
   );
 
   // Calculate total contributions
-  const activeMemberIds = new Set(accounts.filter((a: KiwiSaverAccount) => a.is_active).map((a: KiwiSaverAccount) => a.family_member_id || 'client'));
-  const totalContributions = activeMemberIds.size > 0 ? activeMemberIds.size * 521.43 : 0; // Government contribution per person
+  const uniqueMemberIds = new Set(accounts.map((a: KiwiSaverAccount) => a.family_member_id || 'client'));
+  const totalContributions = uniqueMemberIds.size > 0 ? uniqueMemberIds.size * 521.43 : 0; // Government contribution per person
 
   if (isLoading) return <div>Loading KiwiSaver accounts...</div>;
   if (error) return <div>Error loading KiwiSaver accounts</div>;
@@ -266,10 +260,10 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
           border: '1px solid #fde68a'
         }}>
           <div style={{ fontSize: '14px', fontWeight: '500', color: '#78350f', marginBottom: '8px' }}>
-            Active Accounts
+            Total Accounts
           </div>
           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#92400e' }}>
-            {accounts.filter((a: KiwiSaverAccount) => a.is_active).length}
+            {accounts.length}
           </div>
         </div>
       </div>
@@ -362,9 +356,9 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
               
               <FormField
                 label="Provider"
-                name="provider"
-                value={formData.provider}
-                onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
+                name="provider_name"
+                value={formData.provider_name}
+                onChange={(e) => setFormData({ ...formData, provider_name: e.target.value })}
                 required
                 icon="🏦"
                 options={[
@@ -379,10 +373,10 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
               <FormField
-                label="Account Number"
-                name="account_number"
-                value={formData.account_number}
-                onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
+                label="Scheme Name"
+                name="scheme_name"
+                value={formData.scheme_name}
+                onChange={(e) => setFormData({ ...formData, scheme_name: e.target.value })}
                 placeholder="Optional"
                 icon="🔢"
               />
@@ -433,7 +427,7 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
                 name="voluntary_contributions"
                 type="number"
                 value={formData.voluntary_contributions || ''}
-                onChange={(e) => setFormData({ ...formData, voluntary_contributions: e.target.value ? parseFloat(e.target.value) : null })}
+                onChange={(e) => setFormData({ ...formData, voluntary_contributions: parseFloat(e.target.value) || 0 })}
                 min="0"
                 placeholder="$ per year"
                 icon="➕"
@@ -441,16 +435,7 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '32px', marginBottom: '32px' }}>
-              <FormField
-                label="Investment Fund"
-                name="investment_fund"
-                value={formData.investment_fund}
-                onChange={(e) => setFormData({ ...formData, investment_fund: e.target.value })}
-                placeholder="e.g., Growth Fund"
-                icon="📊"
-              />
-              
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
               <FormField
                 label="Risk Profile"
                 name="risk_profile"
@@ -462,90 +447,6 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
                   label: profile.label
                 }))}
               />
-              
-              <FormField
-                label="Annual Fees %"
-                name="fees_percentage"
-                type="number"
-                value={formData.fees_percentage}
-                onChange={(e) => setFormData({ ...formData, fees_percentage: parseFloat(e.target.value) || 0 })}
-                min="0"
-                max="5"
-                icon="💸"
-                helpText="Annual management fees"
-              />
-            </div>
-
-            <div style={{
-              backgroundColor: '#f8fafc',
-              borderRadius: '16px',
-              padding: '24px',
-              border: '2px solid #e2e8f0',
-              marginBottom: '32px'
-            }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-                <label style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '12px 16px',
-                  backgroundColor: 'white',
-                  borderRadius: '12px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  border: formData.is_active ? '2px solid #3b82f6' : '2px solid #e5e7eb'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={formData.is_active}
-                    onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                    style={{
-                      marginRight: '12px',
-                      width: '18px',
-                      height: '18px',
-                      cursor: 'pointer'
-                    }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937' }}>
-                      Active Account
-                    </div>
-                    <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>
-                      Account is currently active
-                    </div>
-                  </div>
-                </label>
-                
-                <label style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '12px 16px',
-                  backgroundColor: 'white',
-                  borderRadius: '12px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  border: formData.use_in_retirement_summary ? '2px solid #3b82f6' : '2px solid #e5e7eb'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={formData.use_in_retirement_summary}
-                    onChange={(e) => setFormData({ ...formData, use_in_retirement_summary: e.target.checked })}
-                    style={{
-                      marginRight: '12px',
-                      width: '18px',
-                      height: '18px',
-                      cursor: 'pointer'
-                    }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '16px', fontWeight: '600', color: '#1f2937' }}>
-                      Include in Retirement Planning
-                    </div>
-                    <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>
-                      Include in retirement projections
-                    </div>
-                  </div>
-                </label>
-              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px' }}>
@@ -617,29 +518,16 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
               padding: '20px',
               border: '1px solid #e5e7eb',
               borderRadius: '8px',
-              backgroundColor: account.is_active ? 'white' : '#f9fafb',
-              opacity: account.is_active ? 1 : 0.7
+              backgroundColor: 'white'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
                   <h4 style={{ fontSize: '18px', fontWeight: '600', color: '#1f2937', margin: 0 }}>
-                    {account.provider}
+                    {account.provider_name}
                   </h4>
                   {getRiskProfileBadge(account.risk_profile)}
-                  {!account.is_active && (
-                    <span style={{
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      fontSize: '12px',
-                      fontWeight: '500',
-                      backgroundColor: '#fee2e2',
-                      color: '#991b1b'
-                    }}>
-                      Inactive
-                    </span>
-                  )}
                 </div>
                 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '16px' }}>
@@ -677,16 +565,16 @@ export default function KiwiSaverAccounts({ clientId }: KiwiSaverAccountsProps) 
                   )}
                   
                   <div>
-                    <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Fund</div>
+                    <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Scheme</div>
                     <div style={{ fontSize: '14px', fontWeight: '500', color: '#1f2937' }}>
-                      {account.investment_fund || 'Not specified'}
+                      {account.scheme_name || 'Not specified'}
                     </div>
                   </div>
                   
                   <div>
-                    <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Fees</div>
+                    <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Maturity Age</div>
                     <div style={{ fontSize: '14px', fontWeight: '500', color: '#1f2937' }}>
-                      {account.fees_percentage}% p.a.
+                      {account.maturity_age}
                     </div>
                   </div>
                 </div>

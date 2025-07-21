@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getDocuments, type Document, DocumentStatus, getDocumentStatusLabel } from '../../api/documents';
+import KiwiSaverSOAWizard from './KiwiSaverSOAWizard';
 
 export default function DocumentListStyled() {
   const navigate = useNavigate();
@@ -9,6 +10,7 @@ export default function DocumentListStyled() {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<DocumentStatus | 'all'>('all');
+  const [showKiwiSaverWizard, setShowKiwiSaverWizard] = useState(false);
 
   useEffect(() => {
     loadDocuments();
@@ -216,6 +218,25 @@ export default function DocumentListStyled() {
         </button>
 
         <button
+          onClick={() => setShowKiwiSaverWizard(true)}
+          style={{
+            background: '#10b981',
+            color: 'white',
+            border: 'none',
+            padding: '12px 24px',
+            borderRadius: '8px',
+            fontSize: '14px',
+            fontWeight: '500',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease'
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.background = '#059669'}
+          onMouseLeave={(e) => e.currentTarget.style.background = '#10b981'}
+        >
+          🥝 KiwiSaver SOA
+        </button>
+
+        <button
           onClick={() => navigate('/documents/generate')}
           style={{
             background: '#4f46e5',
@@ -411,6 +432,11 @@ export default function DocumentListStyled() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* KiwiSaver SOA Wizard */}
+      {showKiwiSaverWizard && (
+        <KiwiSaverSOAWizard onClose={() => setShowKiwiSaverWizard(false)} />
       )}
     </div>
   );

@@ -21,6 +21,7 @@ class DocumentTemplateType(Enum):
     INSURANCE_REVIEW = "insurance_review"
     RETIREMENT_PLAN = "retirement_plan"
     KIWISAVER_ADVICE = "kiwisaver_advice"
+    KIWISAVER_SOA = "kiwisaver_soa"
     ESTATE_PLAN = "estate_plan"
     TAX_PLANNING = "tax_planning"
     CLIENT_AGREEMENT = "client_agreement"

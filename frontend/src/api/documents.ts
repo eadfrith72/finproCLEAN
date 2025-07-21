@@ -274,6 +274,36 @@ export async function getDocumentVariables(params?: {
   return response.data;
 }
 
+// KiwiSaver SOA specific endpoints
+export async function getKiwiSaverSOATemplates(): Promise<any> {
+  const response = await apiClient.get('/documents/kiwisaver-soa/templates');
+  return response;
+}
+
+export async function getKiwiSaverCalculations(clientId: number, familyMemberId?: number): Promise<any> {
+  const params = familyMemberId ? { family_member_id: familyMemberId } : {};
+  const response = await apiClient.get(`/documents/kiwisaver-soa/calculations/${clientId}`, {
+    params
+  });
+  return response;
+}
+
+export async function generateKiwiSaverSOA(data: {
+  client_id: number;
+  family_member_id?: number;
+  template_id: number;
+  title?: string;
+  custom_data?: Record<string, any>;
+}): Promise<any> {
+  const response = await apiClient.post('/documents/kiwisaver-soa/generate', data);
+  return response;
+}
+
+export async function getKiwiSaverSOAVariables(): Promise<any> {
+  const response = await apiClient.get('/documents/kiwisaver-soa/variables');
+  return response;
+}
+
 // Helper functions
 export function getDocumentStatusColor(status: DocumentStatus): string {
   switch (status) {

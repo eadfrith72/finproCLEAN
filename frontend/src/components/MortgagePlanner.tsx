@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, TrashIcon, CalculatorIcon } from '@heroicons/react/24/outline';
+import { Plus, Home, Calculator, Edit2, Trash2, TrendingDown, DollarSign } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { apiClient } from '../api/client';
 
@@ -62,15 +62,16 @@ interface MortgageCalculation {
 export default function MortgagePlanner({ clientId }: { clientId: number }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
   const [editingMortgage, setEditingMortgage] = useState<Mortgage | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [calculationResults, setCalculationResults] = useState<Record<number, {current: MortgageCalculation, advised?: MortgageCalculation}>>({});
 
   // Fetch mortgages
   const { data: mortgages = [], isLoading } = useQuery({
     queryKey: ['mortgages', clientId],
     queryFn: async () => {
-      const response = await apiClient.get(`/retirement/mortgages/client/${clientId}`);
+      const response = await apiClient.get(`/retirement/${clientId}/mortgages`);
       return response.data;
     }
   });
@@ -78,12 +79,12 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
   // Create mortgage
   const createMutation = useMutation({
     mutationFn: async (data: Partial<Mortgage>) => {
-      const response = await apiClient.post(`/retirement/mortgages/client/${clientId}`, data);
+      const response = await apiClient.post(`/retirement/${clientId}/mortgages`, data);
       return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['mortgages', clientId] });
-      setShowAddForm(false);
+      setShowAddModal(false);
       showToast('Mortgage added successfully', 'success');
     },
     onError: () => {
@@ -94,12 +95,13 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
   // Update mortgage
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Partial<Mortgage> }) => {
-      const response = await apiClient.put(`/retirement/mortgages/${id}`, data);
+      const response = await apiClient.put(`/retirement/${clientId}/mortgages/${id}`, data);
       return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['mortgages', clientId] });
       setEditingMortgage(null);
+      setShowEditModal(false);
       showToast('Mortgage updated successfully', 'success');
     },
     onError: () => {
@@ -110,7 +112,7 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
   // Delete mortgage
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      await apiClient.delete(`/retirement/mortgages/${id}`);
+      await apiClient.delete(`/retirement/${clientId}/mortgages/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['mortgages', clientId] });
@@ -124,7 +126,7 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
   // Calculate mortgage
   const calculateMortgage = async (mortgageId: number) => {
     try {
-      const response = await apiClient.post(`/retirement/mortgages/${mortgageId}/calculate`);
+      const response = await apiClient.post(`/retirement/${clientId}/mortgages/${mortgageId}/calculate`);
       setCalculationResults(prev => ({
         ...prev,
         [mortgageId]: response.data
@@ -147,11 +149,7 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
     return `${value.toFixed(2)}%`;
   };
 
-  const MortgageForm = ({ mortgage, onSubmit, onCancel }: { 
-    mortgage?: Mortgage | null; 
-    onSubmit: (data: Partial<Mortgage>) => void;
-    onCancel: () => void;
-  }) => {
+  const MortgageModal = ({ mortgage, onClose }: { mortgage?: Mortgage | null; onClose: () => void }) => {
     const [formData, setFormData] = useState<Partial<Mortgage>>(mortgage || {
       property_description: '',
       current_value: 0,
@@ -167,160 +165,204 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
-      onSubmit(formData);
+      if (mortgage) {
+        updateMutation.mutate({ id: mortgage.id, data: formData });
+      } else {
+        createMutation.mutate(formData);
+      }
     };
 
     return (
-      <form onSubmit={handleSubmit} className="space-y-6 p-6 bg-gray-50 rounded-lg">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Property Description
-            </label>
-            <input
-              type="text"
-              value={formData.property_description || ''}
-              onChange={(e) => setFormData({ ...formData, property_description: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+          <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-6">
+            <div className="flex justify-between items-center">
+              <h3 className="text-xl font-bold text-white">
+                {mortgage ? 'Edit Mortgage' : 'Add New Mortgage'}
+              </h3>
+              <button
+                onClick={onClose}
+                className="text-white/80 hover:text-white transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Property Value
-            </label>
-            <input
-              type="number"
-              value={formData.current_value || ''}
-              onChange={(e) => setFormData({ ...formData, current_value: parseFloat(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-88px)]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="md:col-span-2">
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Property Description
+                </label>
+                <input
+                  type="text"
+                  value={formData.property_description || ''}
+                  onChange={(e) => setFormData({ ...formData, property_description: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                  placeholder="e.g., Family Home, Investment Property"
+                  required
+                />
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Loan Balance
-            </label>
-            <input
-              type="number"
-              value={formData.current_balance || ''}
-              onChange={(e) => setFormData({ ...formData, current_balance: parseFloat(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Property Value
+                </label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
+                  <input
+                    type="number"
+                    value={formData.current_value || ''}
+                    onChange={(e) => setFormData({ ...formData, current_value: parseFloat(e.target.value) })}
+                    className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                    required
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Interest Rate (%)
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              value={formData.current_interest_rate || ''}
-              onChange={(e) => setFormData({ ...formData, current_interest_rate: parseFloat(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Loan Balance
+                </label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
+                  <input
+                    type="number"
+                    value={formData.current_balance || ''}
+                    onChange={(e) => setFormData({ ...formData, current_balance: parseFloat(e.target.value) })}
+                    className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                    required
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Payment Frequency
-            </label>
-            <select
-              value={formData.current_payment_frequency || 'monthly'}
-              onChange={(e) => setFormData({ ...formData, current_payment_frequency: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="weekly">Weekly</option>
-              <option value="fortnightly">Fortnightly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Interest Rate (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formData.current_interest_rate || ''}
+                  onChange={(e) => setFormData({ ...formData, current_interest_rate: parseFloat(e.target.value) })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                  required
+                />
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Loan Term (years)
-            </label>
-            <input
-              type="number"
-              value={formData.current_loan_term_years || ''}
-              onChange={(e) => setFormData({ ...formData, current_loan_term_years: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Payment Frequency
+                </label>
+                <select
+                  value={formData.current_payment_frequency || 'monthly'}
+                  onChange={(e) => setFormData({ ...formData, current_payment_frequency: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                >
+                  <option value="weekly">Weekly</option>
+                  <option value="fortnightly">Fortnightly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Lender
-            </label>
-            <input
-              type="text"
-              value={formData.lender_name || ''}
-              onChange={(e) => setFormData({ ...formData, lender_name: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Loan Term (years)
+                </label>
+                <input
+                  type="number"
+                  value={formData.current_loan_term_years || ''}
+                  onChange={(e) => setFormData({ ...formData, current_loan_term_years: parseInt(e.target.value) })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                  required
+                />
+              </div>
 
-          <div className="md:col-span-2">
-            <label className="flex items-center space-x-3">
-              <input
-                type="checkbox"
-                checked={formData.is_investment_property || false}
-                onChange={(e) => setFormData({ ...formData, is_investment_property: e.target.checked })}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-              <span className="text-sm text-gray-700">Investment Property</span>
-            </label>
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Lender
+                </label>
+                <input
+                  type="text"
+                  value={formData.lender_name || ''}
+                  onChange={(e) => setFormData({ ...formData, lender_name: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                  placeholder="e.g., ANZ, ASB, Westpac"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="flex items-center space-x-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.is_investment_property || false}
+                    onChange={(e) => setFormData({ ...formData, is_investment_property: e.target.checked })}
+                    className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded transition-all"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Investment Property</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 mt-8">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-6 py-3 text-sm font-medium text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-6 py-3 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all shadow-lg"
+              >
+                {mortgage ? 'Update' : 'Add'} Mortgage
+              </button>
+            </div>
+          </form>
         </div>
-
-        <div className="flex justify-end space-x-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-          >
-            {mortgage ? 'Update' : 'Add'} Mortgage
-          </button>
-        </div>
-      </form>
+      </div>
     );
   };
 
   const MortgageCard = ({ mortgage }: { mortgage: Mortgage }) => {
     const calculation = calculationResults[mortgage.id];
+    const currentEquity = mortgage.current_value - mortgage.current_balance;
+    const currentLTV = (mortgage.current_balance / mortgage.current_value) * 100;
     
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="p-6">
-          <div className="flex justify-between items-start mb-4">
-            <h3 className="text-lg font-semibold text-gray-900">{mortgage.property_description}</h3>
+      <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-white/20 overflow-hidden hover:shadow-xl transition-all">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-6">
+          <div className="flex justify-between items-start">
+            <div>
+              <h3 className="text-xl font-bold text-white flex items-center">
+                <Home className="mr-2" size={24} />
+                {mortgage.property_description}
+              </h3>
+              {mortgage.lender_name && (
+                <p className="text-white/80 text-sm mt-1">{mortgage.lender_name}</p>
+              )}
+            </div>
             <div className="flex space-x-2">
               <button
                 onClick={() => calculateMortgage(mortgage.id)}
-                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                className="p-2 bg-white/20 text-white hover:bg-white/30 rounded-lg transition-all"
                 title="Calculate"
               >
-                <CalculatorIcon className="h-5 w-5" />
+                <Calculator size={20} />
               </button>
               <button
-                onClick={() => setEditingMortgage(mortgage)}
-                className="p-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors"
+                onClick={() => {
+                  setEditingMortgage(mortgage);
+                  setShowEditModal(true);
+                }}
+                className="p-2 bg-white/20 text-white hover:bg-white/30 rounded-lg transition-all"
               >
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
+                <Edit2 size={20} />
               </button>
               <button
                 onClick={() => {
@@ -328,57 +370,69 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
                     deleteMutation.mutate(mortgage.id);
                   }
                 }}
-                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                className="p-2 bg-white/20 text-white hover:bg-white/30 rounded-lg transition-all"
               >
-                <TrashIcon className="h-5 w-5" />
+                <Trash2 size={20} />
               </button>
             </div>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Content */}
+        <div className="p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Current State */}
-            <div className="space-y-4">
-              <h4 className="font-medium text-gray-700 pb-2 border-b">Current State</h4>
+            <div>
+              <h4 className="font-semibold text-gray-900 mb-4 flex items-center">
+                <span className="w-2 h-2 bg-blue-600 rounded-full mr-2"></span>
+                Current State
+              </h4>
               
               <div className="space-y-3">
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center py-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">Property Value</span>
-                  <span className="font-medium">{formatCurrency(mortgage.current_value)}</span>
+                  <span className="font-semibold text-gray-900">{formatCurrency(mortgage.current_value)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center py-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">Loan Balance</span>
-                  <span className="font-medium">{formatCurrency(mortgage.current_balance)}</span>
+                  <span className="font-semibold text-gray-900">{formatCurrency(mortgage.current_balance)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center py-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">Equity</span>
-                  <span className="font-medium text-green-600">
-                    {formatCurrency(mortgage.current_equity || (mortgage.current_value - mortgage.current_balance))}
-                  </span>
+                  <span className="font-semibold text-green-600">{formatCurrency(currentEquity)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center py-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">LTV Ratio</span>
-                  <span className="font-medium">
-                    {formatPercent(mortgage.current_ltv || (mortgage.current_balance / mortgage.current_value * 100))}
-                  </span>
+                  <span className="font-semibold text-gray-900">{formatPercent(currentLTV)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center py-2 border-b border-gray-100">
                   <span className="text-sm text-gray-600">Interest Rate</span>
-                  <span className="font-medium">{formatPercent(mortgage.current_interest_rate)}</span>
+                  <span className="font-semibold text-gray-900">{formatPercent(mortgage.current_interest_rate)}</span>
                 </div>
                 
                 {calculation?.current && (
-                  <div className="mt-4 pt-4 border-t space-y-3">
-                    <div className="flex justify-between">
-                      <span className="text-sm text-gray-600">Payment ({mortgage.current_payment_frequency})</span>
-                      <span className="font-medium">{formatCurrency(calculation.current.regular_payment)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-sm text-gray-600">Total Interest</span>
-                      <span className="font-medium">{formatCurrency(calculation.current.total_interest)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-sm text-gray-600">Years to Payoff</span>
-                      <span className="font-medium">{calculation.current.years_to_payoff.toFixed(1)} years</span>
+                  <div className="mt-4 p-4 bg-gray-50 rounded-xl">
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">
+                          Payment ({mortgage.current_payment_frequency})
+                        </span>
+                        <span className="font-semibold text-gray-900">
+                          {formatCurrency(calculation.current.regular_payment)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">Total Interest</span>
+                        <span className="font-semibold text-gray-900">
+                          {formatCurrency(calculation.current.total_interest)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">Years to Payoff</span>
+                        <span className="font-semibold text-gray-900">
+                          {calculation.current.years_to_payoff.toFixed(1)} years
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -386,153 +440,99 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
             </div>
 
             {/* Advised State */}
-            <div className="space-y-4">
-              <h4 className="font-medium text-gray-700 pb-2 border-b">Advised State</h4>
+            <div>
+              <h4 className="font-semibold text-gray-900 mb-4 flex items-center">
+                <span className="w-2 h-2 bg-purple-600 rounded-full mr-2"></span>
+                Advised State
+              </h4>
               
-              {editingMortgage?.id === mortgage.id ? (
+              {mortgage.advised_interest_rate !== undefined ? (
                 <div className="space-y-3">
-                  <div>
-                    <label className="text-xs text-gray-600">Interest Rate (%)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={editingMortgage.advised_interest_rate || mortgage.current_interest_rate}
-                      onChange={(e) => setEditingMortgage({
-                        ...editingMortgage,
-                        advised_interest_rate: parseFloat(e.target.value)
-                      })}
-                      className="w-full px-2 py-1 text-sm border rounded"
-                    />
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Interest Rate</span>
+                    <span className="font-semibold text-gray-900">{formatPercent(mortgage.advised_interest_rate)}</span>
                   </div>
-                  <div>
-                    <label className="text-xs text-gray-600">Extra Payments</label>
-                    <input
-                      type="number"
-                      value={editingMortgage.advised_extra_payments || 0}
-                      onChange={(e) => setEditingMortgage({
-                        ...editingMortgage,
-                        advised_extra_payments: parseFloat(e.target.value)
-                      })}
-                      className="w-full px-2 py-1 text-sm border rounded"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-gray-600">Offset Balance</label>
-                    <input
-                      type="number"
-                      value={editingMortgage.advised_offset_balance || 0}
-                      onChange={(e) => setEditingMortgage({
-                        ...editingMortgage,
-                        advised_offset_balance: parseFloat(e.target.value)
-                      })}
-                      className="w-full px-2 py-1 text-sm border rounded"
-                    />
-                  </div>
-                  <div className="flex space-x-2 mt-4">
-                    <button
-                      onClick={() => {
-                        updateMutation.mutate({
-                          id: mortgage.id,
-                          data: {
-                            advised_interest_rate: editingMortgage.advised_interest_rate,
-                            advised_extra_payments: editingMortgage.advised_extra_payments,
-                            advised_offset_balance: editingMortgage.advised_offset_balance,
-                            advised_payment_frequency: mortgage.current_payment_frequency,
-                            advised_loan_term_years: mortgage.current_loan_term_years,
-                            advised_balance: mortgage.current_balance,
-                            advised_value: mortgage.current_value
-                          }
-                        });
-                      }}
-                      className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
-                    >
-                      Save
-                    </button>
-                    <button
-                      onClick={() => setEditingMortgage(null)}
-                      className="px-3 py-1 text-xs bg-gray-300 text-gray-700 rounded hover:bg-gray-400"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {mortgage.advised_interest_rate !== undefined && (
-                    <>
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-600">Interest Rate</span>
-                        <span className="font-medium">{formatPercent(mortgage.advised_interest_rate)}</span>
-                      </div>
-                      {mortgage.advised_extra_payments && (
-                        <div className="flex justify-between">
-                          <span className="text-sm text-gray-600">Extra Payments</span>
-                          <span className="font-medium">{formatCurrency(mortgage.advised_extra_payments)}</span>
-                        </div>
-                      )}
-                      {mortgage.advised_offset_balance && (
-                        <div className="flex justify-between">
-                          <span className="text-sm text-gray-600">Offset Balance</span>
-                          <span className="font-medium">{formatCurrency(mortgage.advised_offset_balance)}</span>
-                        </div>
-                      )}
-                      
-                      {calculation?.advised && (
-                        <div className="mt-4 pt-4 border-t space-y-3">
-                          <div className="flex justify-between">
-                            <span className="text-sm text-gray-600">New Payment</span>
-                            <span className="font-medium">{formatCurrency(calculation.advised.total_payment_with_extra)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-sm text-gray-600">Total Interest</span>
-                            <span className="font-medium">{formatCurrency(calculation.advised.total_interest)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-sm text-gray-600">Years to Payoff</span>
-                            <span className="font-medium">{calculation.advised.years_to_payoff.toFixed(1)} years</span>
-                          </div>
-                          
-                          {/* Savings Summary */}
-                          <div className="mt-4 p-3 bg-green-50 rounded-lg">
-                            <div className="text-sm font-medium text-green-800 mb-2">Potential Savings</div>
-                            <div className="space-y-1">
-                              <div className="flex justify-between text-sm">
-                                <span className="text-green-700">Interest Saved</span>
-                                <span className="font-medium text-green-800">
-                                  {formatCurrency(calculation.current.total_interest - calculation.advised.total_interest)}
-                                </span>
-                              </div>
-                              <div className="flex justify-between text-sm">
-                                <span className="text-green-700">Time Saved</span>
-                                <span className="font-medium text-green-800">
-                                  {((calculation.current.years_to_payoff - calculation.advised.years_to_payoff) * 12).toFixed(0)} months
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  
-                  {!mortgage.advised_interest_rate && (
-                    <div className="text-sm text-gray-500 italic">
-                      Click edit to add advised scenario
+                  {mortgage.advised_extra_payments && (
+                    <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                      <span className="text-sm text-gray-600">Extra Payments</span>
+                      <span className="font-semibold text-gray-900">{formatCurrency(mortgage.advised_extra_payments)}</span>
                     </div>
                   )}
+                  {mortgage.advised_offset_balance && (
+                    <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                      <span className="text-sm text-gray-600">Offset Balance</span>
+                      <span className="font-semibold text-gray-900">{formatCurrency(mortgage.advised_offset_balance)}</span>
+                    </div>
+                  )}
+                  
+                  {calculation?.advised && (
+                    <>
+                      <div className="mt-4 p-4 bg-gray-50 rounded-xl">
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-gray-600">New Payment</span>
+                            <span className="font-semibold text-gray-900">
+                              {formatCurrency(calculation.advised.total_payment_with_extra)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-gray-600">Total Interest</span>
+                            <span className="font-semibold text-gray-900">
+                              {formatCurrency(calculation.advised.total_interest)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-gray-600">Years to Payoff</span>
+                            <span className="font-semibold text-gray-900">
+                              {calculation.advised.years_to_payoff.toFixed(1)} years
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Savings Summary */}
+                      <div className="mt-4 p-4 bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border border-green-200">
+                        <div className="flex items-center mb-3">
+                          <TrendingDown className="text-green-600 mr-2" size={20} />
+                          <span className="font-semibold text-green-800">Potential Savings</span>
+                        </div>
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-green-700">Interest Saved</span>
+                            <span className="font-bold text-green-800">
+                              {formatCurrency(calculation.current.total_interest - calculation.advised.total_interest)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-green-700">Time Saved</span>
+                            <span className="font-bold text-green-800">
+                              {((calculation.current.years_to_payoff - calculation.advised.years_to_payoff) * 12).toFixed(0)} months
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center justify-center h-40">
+                  <div className="text-center">
+                    <DollarSign className="mx-auto text-gray-300 mb-2" size={40} />
+                    <p className="text-sm text-gray-500">No advised scenario set</p>
+                    <button
+                      onClick={() => {
+                        setEditingMortgage(mortgage);
+                        setShowEditModal(true);
+                      }}
+                      className="mt-2 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                    >
+                      Add Advised Scenario
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
           </div>
-
-          {mortgage.lender_name && (
-            <div className="mt-4 pt-4 border-t">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Lender</span>
-                <span>{mortgage.lender_name}</span>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -540,48 +540,74 @@ export default function MortgagePlanner({ clientId }: { clientId: number }) {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+      <div className="flex items-center justify-center h-64 bg-gradient-to-br from-blue-50 to-purple-50 rounded-2xl">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading mortgages...</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Mortgage Planning</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Compare current mortgage structure with advised scenarios
-          </p>
+      {/* Header */}
+      <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/20">
+        <div className="flex justify-between items-center">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900 flex items-center">
+              <Home className="mr-3 text-blue-600" size={28} />
+              Mortgage Planning
+            </h2>
+            <p className="mt-1 text-gray-600">
+              Compare current mortgage structure with advised scenarios to optimize payments
+            </p>
+          </div>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center px-5 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all shadow-lg"
+          >
+            <Plus className="h-5 w-5 mr-2" />
+            Add Mortgage
+          </button>
         </div>
-        <button
-          onClick={() => setShowAddForm(true)}
-          className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          <PlusIcon className="h-5 w-5 mr-2" />
-          Add Mortgage
-        </button>
       </div>
 
-      {showAddForm && (
-        <MortgageForm
-          onSubmit={(data) => createMutation.mutate(data)}
-          onCancel={() => setShowAddForm(false)}
-        />
+      {/* Mortgage List */}
+      {mortgages.length === 0 ? (
+        <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-12 border border-white/20 text-center">
+          <Home className="mx-auto text-gray-300 mb-4" size={48} />
+          <p className="text-gray-500 mb-4">No mortgages added yet</p>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center px-5 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all shadow-lg"
+          >
+            <Plus className="h-5 w-5 mr-2" />
+            Add First Mortgage
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {mortgages.map((mortgage: Mortgage) => (
+            <MortgageCard key={mortgage.id} mortgage={mortgage} />
+          ))}
+        </div>
       )}
 
-      <div className="space-y-6">
-        {mortgages.length === 0 ? (
-          <div className="text-center py-12 bg-gray-50 rounded-lg">
-            <p className="text-gray-500">No mortgages added yet. Click "Add Mortgage" to get started.</p>
-          </div>
-        ) : (
-          mortgages.map((mortgage: Mortgage) => (
-            <MortgageCard key={mortgage.id} mortgage={mortgage} />
-          ))
-        )}
-      </div>
+      {/* Modals */}
+      {showAddModal && (
+        <MortgageModal onClose={() => setShowAddModal(false)} />
+      )}
+      
+      {showEditModal && editingMortgage && (
+        <MortgageModal 
+          mortgage={editingMortgage} 
+          onClose={() => {
+            setShowEditModal(false);
+            setEditingMortgage(null);
+          }} 
+        />
+      )}
     </div>
   );
 }
