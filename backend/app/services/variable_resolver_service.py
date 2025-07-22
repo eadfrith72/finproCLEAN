@@ -8,7 +8,7 @@ from decimal import Decimal
 import re
 
 from sqlalchemy.orm import Session
-from sqlalchemy import inspect
+from sqlalchemy import inspect, or_
 
 from app.models import (
     Client, FamilyMember, Firm, User, Address,
@@ -413,6 +413,44 @@ class VariableResolverService:
         else:
             return "Yes" if bool_val else "No"
     
+    def list_variables(
+        self,
+        db: Session,
+        firm_id: Optional[int] = None,
+        category: Optional[str] = None,
+        search: Optional[str] = None
+    ) -> List[DocumentVariable]:
+        """List available document variables."""
+        query = db.query(DocumentVariable).filter(DocumentVariable.is_active == True)
+        
+        # Filter by firm or system variables
+        if firm_id:
+            query = query.filter(
+                or_(
+                    DocumentVariable.firm_id == firm_id,
+                    DocumentVariable.firm_id.is_(None)
+                )
+            )
+        else:
+            query = query.filter(DocumentVariable.firm_id.is_(None))
+        
+        # Filter by category
+        if category:
+            query = query.filter(DocumentVariable.category == category)
+        
+        # Search in path, display_name, or description
+        if search:
+            search_term = f"%{search}%"
+            query = query.filter(
+                or_(
+                    DocumentVariable.path.ilike(search_term),
+                    DocumentVariable.display_name.ilike(search_term),
+                    DocumentVariable.description.ilike(search_term)
+                )
+            )
+        
+        return query.order_by(DocumentVariable.category, DocumentVariable.path).all()
+
     def create_standard_variables(self, db: Session) -> None:
         """Create standard document variables in the database."""
         standard_vars = [

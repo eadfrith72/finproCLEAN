@@ -13,6 +13,7 @@ from app.api.firm_settings import router as firm_settings_router
 from app.api.risk_assessment import router as risk_assessment_router
 from app.api.tax import router as tax_router
 from app.api.documents import router as documents_router
+from app.api.document_sections import router as document_sections_router
 from app.api.investments import router as investments_router
 from app.api.client_portfolios import router as client_portfolios_router
 from app.api.kiwisaver_soa import router as kiwisaver_soa_router
@@ -88,6 +89,7 @@ app.include_router(firm_settings_router, prefix="/api/firm", tags=["firm-setting
 app.include_router(risk_assessment_router, prefix="/api/risk", tags=["risk-assessment"])
 app.include_router(tax_router, prefix="/api/tax", tags=["tax"])
 app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
+app.include_router(document_sections_router, prefix="/api/documents/sections", tags=["document-sections"])
 app.include_router(kiwisaver_soa_router, prefix="/api/documents/kiwisaver-soa", tags=["kiwisaver-soa"])
 app.include_router(investments_router, prefix="/api/investments", tags=["investments"])
 app.include_router(client_portfolios_router, prefix="/api", tags=["client-portfolios"])

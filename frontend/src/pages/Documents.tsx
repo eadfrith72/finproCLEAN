@@ -9,6 +9,7 @@ import DocumentListStep2 from '../components/documents/DocumentListStep2';
 import TemplateManagement from '../components/documents/TemplateManagement';
 import DocumentGenerationWizard from '../components/documents/DocumentGenerationWizard';
 import DocumentGenerationWizardStyled from '../components/documents/DocumentGenerationWizardStyled';
+import SectionLibrary from '../components/documents/SectionLibrary';
 
 export default function Documents() {
   return (
@@ -17,6 +18,7 @@ export default function Documents() {
         <Route index element={<DocumentListStyled />} />
         <Route path="full" element={<DocumentList />} />
         <Route path="templates" element={<TemplateManagement />} />
+        <Route path="sections" element={<SectionLibrary />} />
         <Route path="generate" element={<DocumentGenerationWizardStyled />} />
       </Routes>
     </div>

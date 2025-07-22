@@ -1,6 +1,7 @@
 """
 Document management API endpoints.
 """
+import json
 import logging
 from typing import List, Optional, Dict, Any
 from datetime import datetime
@@ -242,7 +243,13 @@ async def get_template(
 
 @router.post("/templates", response_model=DocumentTemplateResponse)
 async def create_template(
-    request: CreateTemplateRequest = Depends(),
+    name: str = Form(...),
+    description: Optional[str] = Form(None),
+    template_type: DocumentTemplateType = Form(...),
+    category_id: Optional[int] = Form(None),
+    variables_schema: Optional[str] = Form(None),  # JSON string
+    required_sections: Optional[str] = Form(None),  # JSON string
+    compliance_rules: Optional[str] = Form(None),  # JSON string
     file: Optional[UploadFile] = File(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -255,6 +262,11 @@ async def create_template(
             detail="You don't have permission to create templates"
         )
     
+    # Parse JSON fields
+    parsed_variables_schema = json.loads(variables_schema) if variables_schema else None
+    parsed_required_sections = json.loads(required_sections) if required_sections else None
+    parsed_compliance_rules = json.loads(compliance_rules) if compliance_rules else None
+    
     # Read file content if provided
     file_content = None
     file_name = None
@@ -266,15 +278,15 @@ async def create_template(
         db=db,
         firm=current_user.firm,
         user=current_user,
-        name=request.name,
-        description=request.description,
-        template_type=request.template_type,
-        category_id=request.category_id,
+        name=name,
+        description=description,
+        template_type=template_type,
+        category_id=category_id,
         file_content=file_content,
         file_name=file_name,
-        variables_schema=request.variables_schema,
-        required_sections=request.required_sections,
-        compliance_rules=request.compliance_rules
+        variables_schema=parsed_variables_schema,
+        required_sections=parsed_required_sections,
+        compliance_rules=parsed_compliance_rules
     )
     
     return DocumentTemplateResponse.from_orm(template)
@@ -283,7 +295,13 @@ async def create_template(
 @router.put("/templates/{template_id}", response_model=DocumentTemplateResponse)
 async def update_template(
     template_id: int,
-    request: UpdateTemplateRequest = Depends(),
+    name: Optional[str] = Form(None),
+    description: Optional[str] = Form(None),
+    category_id: Optional[int] = Form(None),
+    variables_schema: Optional[str] = Form(None),  # JSON string
+    required_sections: Optional[str] = Form(None),  # JSON string
+    compliance_rules: Optional[str] = Form(None),  # JSON string
+    is_active: Optional[bool] = Form(None),
     file: Optional[UploadFile] = File(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -295,6 +313,11 @@ async def update_template(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You don't have permission to update templates"
         )
+    
+    # Parse JSON fields
+    parsed_variables_schema = json.loads(variables_schema) if variables_schema else None
+    parsed_required_sections = json.loads(required_sections) if required_sections else None
+    parsed_compliance_rules = json.loads(compliance_rules) if compliance_rules else None
     
     # Read file content if provided
     file_content = None
@@ -308,15 +331,15 @@ async def update_template(
         template_id=template_id,
         firm=current_user.firm,
         user=current_user,
-        name=request.name,
-        description=request.description,
-        category_id=request.category_id,
+        name=name,
+        description=description,
+        category_id=category_id,
         file_content=file_content,
         file_name=file_name,
-        variables_schema=request.variables_schema,
-        required_sections=request.required_sections,
-        compliance_rules=request.compliance_rules,
-        is_active=request.is_active
+        variables_schema=parsed_variables_schema,
+        required_sections=parsed_required_sections,
+        compliance_rules=parsed_compliance_rules,
+        is_active=is_active
     )
     
     return DocumentTemplateResponse.from_orm(template)

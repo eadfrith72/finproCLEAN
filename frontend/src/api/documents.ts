@@ -84,6 +84,7 @@ export const DocumentTemplateType = {
   INSURANCE_REVIEW: 'insurance_review',
   RETIREMENT_PLAN: 'retirement_plan',
   KIWISAVER_ADVICE: 'kiwisaver_advice',
+  KIWISAVER_SOA: 'kiwisaver_soa',
   ESTATE_PLAN: 'estate_plan',
   TAX_PLANNING: 'tax_planning',
   CLIENT_AGREEMENT: 'client_agreement',
@@ -357,6 +358,8 @@ export function getTemplateTypeLabel(type: DocumentTemplateType): string {
       return 'Retirement Plan';
     case DocumentTemplateType.KIWISAVER_ADVICE:
       return 'KiwiSaver Advice';
+    case DocumentTemplateType.KIWISAVER_SOA:
+      return 'KiwiSaver Statement of Advice';
     case DocumentTemplateType.ESTATE_PLAN:
       return 'Estate Plan';
     case DocumentTemplateType.TAX_PLANNING:

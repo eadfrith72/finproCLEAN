@@ -16,7 +16,11 @@ apiClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    // console.log('API Request:', config.url, !!config.headers.Authorization);
+    // Log PUT requests for debugging
+    if (config.method === 'put' && config.url?.includes('sections')) {
+      console.log('PUT Request:', config.url);
+      console.log('Request data:', config.data);
+    }
     return config;
   },
   (error) => {
@@ -31,6 +35,19 @@ apiClient.interceptors.response.use(
     return response;
   },
   (error) => {
+    // Log detailed error info for 422 errors
+    if (error.response?.status === 422 && error.config?.url?.includes('sections')) {
+      console.error('Validation error details:', error.response.data);
+      if (error.response.data.detail && Array.isArray(error.response.data.detail)) {
+        error.response.data.detail.forEach((err: any, index: number) => {
+          console.error(`Validation error ${index + 1}:`, err);
+          if (err.loc) {
+            console.error(`  Field: ${err.loc.join(' -> ')}`);
+          }
+        });
+      }
+    }
+    
     if (error.response?.status === 401) {
       // Only redirect to login if we're not already on the login page
       const currentPath = window.location.pathname;

@@ -85,6 +85,7 @@ class DocumentTemplate(BaseModel):
     is_active = Column(Boolean, default=True)
     is_firm_default = Column(Boolean, default=False)
     is_system_template = Column(Boolean, default=False)  # Built-in templates
+    is_modular = Column(Boolean, default=False)  # Uses section-based composition
     
     # Version control
     version = Column(Integer, default=1)
@@ -101,6 +102,7 @@ class DocumentTemplate(BaseModel):
     documents = relationship("Document", back_populates="template")
     creator = relationship("User", foreign_keys=[created_by])
     updater = relationship("User", foreign_keys=[updated_by])
+    template_sections = relationship("TemplateSection", back_populates="template", order_by="TemplateSection.order_index")
 
 
 class Document(BaseModel):
@@ -250,6 +252,118 @@ class DocumentSignature(BaseModel):
     document = relationship("Document")
     user_id = Column(Integer, ForeignKey("users.id"))
     user = relationship("User")
+
+
+class SectionCategory(BaseModel):
+    """Categories for organizing document sections"""
+    __tablename__ = "section_categories"
+    
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    icon = Column(String(50))  # Icon identifier for UI
+    typical_position = Column(Integer)  # Suggested order in documents
+    is_active = Column(Boolean, default=True)
+    
+    # Multi-tenancy
+    firm_id = Column(Integer, ForeignKey("firms.id"))
+    is_system_category = Column(Boolean, default=False)  # Available to all firms
+    
+    # Relationships
+    firm = relationship("Firm")
+    sections = relationship("DocumentSection", back_populates="category")
+
+
+class DocumentSection(BaseModel):
+    """Individual sections/snippets of documents"""
+    __tablename__ = "document_sections"
+    
+    # Basic information
+    name = Column(String(200), nullable=False)
+    description = Column(Text)
+    category_id = Column(Integer, ForeignKey("section_categories.id"))
+    
+    # Content
+    content = Column(Text, nullable=False)  # The actual section content with variables
+    format_metadata = Column(JSON)  # Formatting info (styles, fonts, etc.)
+    variables_used = Column(JSON)  # List of variables used in this section
+    
+    # Configuration
+    is_required = Column(Boolean, default=False)  # Must be included in certain document types
+    min_length = Column(Integer)  # Minimum character length if editable
+    max_length = Column(Integer)  # Maximum character length if editable
+    
+    # Multi-tenancy and permissions
+    firm_id = Column(Integer, ForeignKey("firms.id"), nullable=False)
+    is_locked = Column(Boolean, default=False)  # Prevent editing
+    is_active = Column(Boolean, default=True)
+    
+    # Versioning
+    version = Column(Integer, default=1)
+    parent_section_id = Column(Integer, ForeignKey("document_sections.id"))
+    
+    # Metadata
+    tags = Column(JSON)  # For search and filtering
+    usage_count = Column(Integer, default=0)  # Track popularity
+    
+    # Relationships
+    firm = relationship("Firm")
+    category = relationship("SectionCategory", back_populates="sections")
+    created_by = Column(Integer, ForeignKey("users.id"))
+    updated_by = Column(Integer, ForeignKey("users.id"))
+    creator = relationship("User", foreign_keys=[created_by])
+    updater = relationship("User", foreign_keys=[updated_by])
+    parent_section = relationship("DocumentSection", remote_side="DocumentSection.id")
+    versions = relationship("SectionVersion", back_populates="section")
+    template_sections = relationship("TemplateSection", back_populates="section")
+
+
+class TemplateSection(BaseModel):
+    """Links sections to templates with ordering and configuration"""
+    __tablename__ = "template_sections"
+    
+    template_id = Column(Integer, ForeignKey("document_templates.id"), nullable=False)
+    section_id = Column(Integer, ForeignKey("document_sections.id"), nullable=False)
+    
+    # Ordering and display
+    order_index = Column(Integer, nullable=False)  # Position in the document
+    is_default = Column(Boolean, default=True)  # Selected by default
+    is_required = Column(Boolean, default=False)  # Cannot be removed
+    
+    # Section-specific overrides
+    custom_title = Column(String(200))  # Override section name for this template
+    custom_variables = Column(JSON)  # Override default variable values
+    
+    # Conditional inclusion
+    condition_formula = Column(Text)  # e.g., "client.age > 65"
+    condition_description = Column(String(500))  # Human-readable condition
+    
+    # Relationships
+    template = relationship("DocumentTemplate", back_populates="template_sections")
+    section = relationship("DocumentSection", back_populates="template_sections")
+
+
+class SectionVersion(BaseModel):
+    """Version history for document sections"""
+    __tablename__ = "section_versions"
+    
+    section_id = Column(Integer, ForeignKey("document_sections.id"), nullable=False)
+    version_number = Column(Integer, nullable=False)
+    
+    # Snapshot of section at this version
+    content = Column(Text, nullable=False)
+    format_metadata = Column(JSON)
+    variables_used = Column(JSON)
+    
+    # Change tracking
+    changes_summary = Column(Text)
+    change_type = Column(String(50))  # content, format, variables
+    
+    # Metadata
+    created_by = Column(Integer, ForeignKey("users.id"))
+    
+    # Relationships
+    section = relationship("DocumentSection", back_populates="versions")
+    creator = relationship("User")
 
 
 # Add relationship to Firm model

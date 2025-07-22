@@ -9,7 +9,10 @@ import {
   EyeIcon,
   FolderIcon,
   CheckCircleIcon,
-  XCircleIcon
+  XCircleIcon,
+  CubeIcon,
+  CogIcon,
+  BeakerIcon
 } from '@heroicons/react/24/outline';
 import { useDropzone } from 'react-dropzone';
 import { format } from 'date-fns';
@@ -26,6 +29,9 @@ import {
   getTemplateTypeLabel
 } from '../../api/documents';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import TemplateBuilder from './TemplateBuilder';
+import { extractSections } from '../../api/documentSections';
 
 interface TemplateFormData {
   name: string;
@@ -37,10 +43,12 @@ interface TemplateFormData {
 
 export default function TemplateManagement() {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<DocumentTemplate | null>(null);
+  const [buildingTemplate, setBuildingTemplate] = useState<DocumentTemplate | null>(null);
   const [formData, setFormData] = useState<TemplateFormData>({
     name: '',
     description: '',
@@ -69,8 +77,12 @@ export default function TemplateManagement() {
   // Create template mutation
   const createMutation = useMutation({
     mutationFn: createTemplate,
-    onSuccess: () => {
+    onSuccess: async (newTemplate) => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
+      
+      // Templates are now automatically normalized and made modular
+      showToast('Template created successfully! Content has been normalized for editing.', 'success');
+      
       setShowUploadModal(false);
       resetForm();
     }
@@ -170,6 +182,25 @@ export default function TemplateManagement() {
     }
   };
 
+  const handleExtractSections = async (template: DocumentTemplate) => {
+    try {
+      const result = await extractSections(template.id, {
+        auto_categorize: true,
+        create_sections: true
+      });
+      
+      if (result.sections_created && result.sections_created > 0) {
+        showToast(`Extracted ${result.sections_created} sections from template`, 'success');
+        queryClient.invalidateQueries({ queryKey: ['documentSections'] });
+      } else {
+        showToast('No sections could be extracted from this template', 'info');
+      }
+    } catch (error) {
+      console.error('Failed to extract sections:', error);
+      showToast('Failed to extract sections from template', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -181,35 +212,66 @@ export default function TemplateManagement() {
           </p>
         </div>
         {canManageTemplates && (
-          <button
-            onClick={() => setShowUploadModal(true)}
-            style={{
-              background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
-              border: 'none',
-              padding: '12px 24px',
-              borderRadius: '10px',
-              fontSize: '15px',
-              fontWeight: '500',
-              color: 'white',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-2px)';
-              e.currentTarget.style.boxShadow = '0 6px 20px rgba(79, 70, 229, 0.4)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(79, 70, 229, 0.3)';
-            }}
-          >
-            <PlusIcon className="h-5 w-5" />
-            Upload Template
-          </button>
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button
+              onClick={() => window.location.href = '/documents/sections'}
+              style={{
+                background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                border: 'none',
+                padding: '12px 24px',
+                borderRadius: '10px',
+                fontSize: '15px',
+                fontWeight: '500',
+                color: 'white',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.boxShadow = '0 6px 20px rgba(5, 150, 105, 0.4)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(5, 150, 105, 0.3)';
+              }}
+            >
+              <CogIcon className="h-5 w-5" />
+              Section Library
+            </button>
+            <button
+              onClick={() => setShowUploadModal(true)}
+              style={{
+                background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                border: 'none',
+                padding: '12px 24px',
+                borderRadius: '10px',
+                fontSize: '15px',
+                fontWeight: '500',
+                color: 'white',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.boxShadow = '0 6px 20px rgba(79, 70, 229, 0.4)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(79, 70, 229, 0.3)';
+              }}
+            >
+              <PlusIcon className="h-5 w-5" />
+              Upload Template
+            </button>
+          </div>
         )}
       </div>
 
@@ -483,6 +545,20 @@ export default function TemplateManagement() {
                           Default
                         </span>
                       )}
+                      {template.is_modular && (
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '4px 12px',
+                          borderRadius: '16px',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                          backgroundColor: '#e0e7ff',
+                          color: '#4338ca'
+                        }}>
+                          Modular
+                        </span>
+                      )}
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -527,6 +603,33 @@ export default function TemplateManagement() {
                     >
                       <CloudArrowDownIcon className="h-5 w-5" />
                     </button>
+                    {canManageTemplates && (
+                      <>
+                        <button
+                          onClick={() => setBuildingTemplate(template)}
+                          style={{
+                            padding: '8px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: 'transparent',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            color: '#10b981'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.backgroundColor = '#d1fae5';
+                            e.currentTarget.style.color = '#059669';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                            e.currentTarget.style.color = '#10b981';
+                          }}
+                          title="Edit Template Sections"
+                        >
+                          <CubeIcon className="h-5 w-5" />
+                        </button>
+                      </>
+                    )}
                     {canManageTemplates && !template.is_system_template && (
                       <>
                         <button
@@ -828,6 +931,33 @@ export default function TemplateManagement() {
                   </div>
                 </div>
 
+                {!editingTemplate && (
+                  <div style={{
+                    marginBottom: '24px',
+                    padding: '16px',
+                    backgroundColor: '#f0f9ff',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '8px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <svg className="h-5 w-5 text-blue-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                      </svg>
+                      <p style={{ fontSize: '14px', color: '#0369a1', margin: 0 }}>
+                        All templates are automatically normalized into editable sections
+                      </p>
+                    </div>
+                    <p style={{
+                      marginTop: '8px',
+                      marginLeft: '28px',
+                      fontSize: '13px',
+                      color: '#0c4a6e'
+                    }}>
+                      PDFs, Word documents, and HTML files are all converted to our modular format for easy editing
+                    </p>
+                  </div>
+                )}
+
                 <div style={{
                   display: 'flex',
                   justifyContent: 'flex-end',
@@ -897,6 +1027,18 @@ export default function TemplateManagement() {
             </div>
           </div>
         )}
+
+      {/* Template Builder Modal */}
+      {buildingTemplate && (
+        <TemplateBuilder
+          template={buildingTemplate}
+          onClose={() => setBuildingTemplate(null)}
+          onSave={() => {
+            setBuildingTemplate(null);
+            queryClient.invalidateQueries({ queryKey: ['templates'] });
+          }}
+        />
+      )}
       </div>
   );
 }

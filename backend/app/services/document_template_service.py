@@ -12,11 +12,12 @@ from fastapi import HTTPException, status
 
 from app.models.document import (
     DocumentTemplate, TemplateCategory, DocumentVariable,
-    DocumentTemplateType, DocumentFormat
+    DocumentTemplateType, DocumentFormat, DocumentSection, TemplateSection
 )
 from app.models.user import User
 from app.models.firm import Firm
 from app.services.document_storage_service import document_storage_service
+from app.services.document_section_service import DocumentSectionService
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ class DocumentTemplateService:
     
     def __init__(self):
         self.storage_service = document_storage_service
+        self.section_service = DocumentSectionService()
         self.allowed_extensions = settings.ALLOWED_DOCUMENT_EXTENSIONS
         self.max_file_size = settings.MAX_DOCUMENT_SIZE_MB * 1024 * 1024
     
@@ -92,8 +94,15 @@ class DocumentTemplateService:
             Created DocumentTemplate
         """
         try:
+            print(f"🔧 DEBUG: Creating template '{name}' for firm {firm.id}")
+            print(f"🔧 DEBUG: File provided: {bool(file_content)}, filename: {file_name}")
+            logger.info(f"Creating template '{name}' for firm {firm.id}")
+            logger.info(f"File provided: {bool(file_content)}, filename: {file_name}")
+            
             # Validate file if provided
             if file_content and file_name:
+                print(f"🔧 DEBUG: Validating file: {file_name}, size: {len(file_content)} bytes")
+                logger.info(f"Validating file: {file_name}, size: {len(file_content)} bytes")
                 self.validate_template_file(file_name, len(file_content))
             
             # Create template record
@@ -115,12 +124,14 @@ class DocumentTemplateService:
             # Determine format from filename
             if file_name:
                 file_ext = file_name.lower().split('.')[-1]
+                logger.info(f"File extension: {file_ext}")
                 format_map = {
                     'docx': DocumentFormat.DOCX,
                     'pdf': DocumentFormat.PDF,
                     'html': DocumentFormat.HTML
                 }
                 template.format = format_map.get(file_ext, DocumentFormat.DOCX).value
+                logger.info(f"Detected format: {template.format}")
             
             # Upload file to S3 if provided
             if file_content and file_name:
@@ -138,6 +149,62 @@ class DocumentTemplateService:
                 template.file_path = s3_key
             
             db.add(template)
+            db.flush()  # Get the template ID
+            
+            # Automatically extract sections and make template modular
+            if file_content and file_name:
+                try:
+                    print(f"🔧 DEBUG: Starting section extraction for template '{name}' with format '{template.format}'")
+                    logger.info(f"Starting section extraction for template '{name}' with format '{template.format}'")
+                    # Extract sections based on format
+                    sections_data = []
+                    if template.format == 'docx':
+                        print("🔧 DEBUG: Extracting sections from DOCX")
+                        logger.info("Extracting sections from DOCX")
+                        sections_data = self.section_service.extract_sections_from_docx(
+                            file_content, firm.id
+                        )
+                    elif template.format == 'html':
+                        print("🔧 DEBUG: Extracting sections from HTML")
+                        logger.info("Extracting sections from HTML")
+                        sections_data = self.section_service.extract_sections_from_html(
+                            file_content.decode('utf-8'), firm.id
+                        )
+                    elif template.format == 'pdf':
+                        print("🔧 DEBUG: Extracting sections from PDF")
+                        logger.info("Extracting sections from PDF")
+                        sections_data = self.section_service.extract_sections_from_pdf(
+                            file_content, firm.id
+                        )
+                    else:
+                        print(f"🔧 DEBUG: Unknown format for section extraction: {template.format}")
+                        logger.warning(f"Unknown format for section extraction: {template.format}")
+                    
+                    print(f"🔧 DEBUG: Section extraction completed, found {len(sections_data) if sections_data else 0} sections")
+                    logger.info(f"Section extraction completed, found {len(sections_data) if sections_data else 0} sections")
+                    
+                    # Create sections if extraction was successful
+                    if sections_data:
+                        created_sections = self.section_service.create_sections_from_template(
+                            db=db,
+                            template=template,
+                            sections_data=sections_data,
+                            firm=firm,
+                            user=user
+                        )
+                        
+                        # Mark template as modular
+                        template.is_modular = True
+                        
+                        logger.info(f"Automatically extracted {len(created_sections)} sections from template '{name}'")
+                    else:
+                        logger.warning(f"No sections extracted from template '{name}', creating as non-modular")
+                        
+                except Exception as e:
+                    # Log error but don't fail template creation
+                    logger.error(f"Failed to extract sections from template: {e}")
+                    # Continue with non-modular template
+            
             db.commit()
             db.refresh(template)
             
